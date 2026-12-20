@@ -1,5 +1,6 @@
 import { PlaceData } from "@/types/types";
 import { supabase } from "./supabase";
+import { getNearestTransitStation } from "./transit";
 
 export async function getAllLocations() {
   return supabase.from("locations").select(`
@@ -8,6 +9,7 @@ export async function getAllLocations() {
       address,
       description,
       submitted_by,
+      coordinates,
       location_images(storage_path, is_cover),
       location_ratings(rating, comment, user_id, created_at),
       location_rating_summary(avg_rating, rating_count)
@@ -24,6 +26,7 @@ export async function getLocationById(id: string) {
       address,
       description,
       submitted_by,
+      coordinates,
       location_images(storage_path, is_cover),
       location_ratings(id, rating, comment, user_id, profiles(username, avatar_url), created_at),
       location_rating_summary(avg_rating, rating_count),
@@ -259,19 +262,23 @@ export function parseLocationSearchResult(
     loc.location_rating_summary?.[0]?.avg_rating ??
     (typeof loc.avg_rating === "number" ? loc.avg_rating : -1);
 
+  const latitude = parsedCoords?.latitude ?? 0;
+  const longitude = parsedCoords?.longitude ?? 0;
+
   return {
     id: loc.id,
     imageUrl: coverImage,
     title: loc.name,
     rating,
     distance: distanceStr || "N/A",
-    latitude: parsedCoords?.latitude ?? 0,
-    longitude: parsedCoords?.longitude ?? 0,
+    latitude,
+    longitude,
     tags,
     description: loc.description ?? "",
     address: loc.address ?? "",
     photos,
     reviews: [],
     menuItems: [],
+    nearestTransit: getNearestTransitStation(latitude, longitude),
   };
 }

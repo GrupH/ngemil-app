@@ -138,6 +138,7 @@ const App = () => {
                   distance={spotOfTheDay.distance}
                   tags={spotOfTheDay.tags}
                   description={spotOfTheDay.description}
+                  nearestTransit={spotOfTheDay.nearestTransit}
                   onPress={() => handleOpenPlace(spotOfTheDay)}
                 />
               </View>
@@ -159,6 +160,7 @@ const App = () => {
                         distance={spot.distance}
                         tags={spot.tags}
                         description={spot.description}
+                        nearestTransit={spot.nearestTransit}
                         onPress={() => handleOpenPlace(spot)}
                       />
                     </View>

@@ -1,6 +1,7 @@
 import AddReviewModal from "@/components/AddReviewModal";
 import BackButton from "@/components/BackButton";
 import LocationPin from "@/components/LocationPin";
+import NearbyTransitSection from "@/components/NearbyTransitSection";
 import PhotoCarousel from "@/components/PhotoCarousel";
 import ReviewsSection from "@/components/ReviewsSection";
 import PlaceDetailSkeleton from "@/components/Skeleton/PlaceDetailSkeleton";
@@ -10,7 +11,8 @@ import TopMenusSection from "@/components/TopMenusSection";
 import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/hooks/auth";
-import { getLocationById } from "@/lib/locations";
+import { getLocationById, parseCoordinates } from "@/lib/locations";
+import { getNearestTransitStation } from "@/lib/transit";
 import type { LocationByID, PlaceData } from "@/types/types";
 import { ExistingReviewType } from "@/types/types";
 import { useQuery } from "@tanstack/react-query";
@@ -27,9 +29,8 @@ export default function PlaceDetailPage() {
   const router = useRouter();
 
   const { nearbyLocations } = useNearbyLocationContext();
-  const distanceToLoc = nearbyLocations.find(
-    (location) => location.id === id,
-  )?.distance;
+  const nearbyMatch = nearbyLocations.find((location) => location.id === id);
+  const distanceToLoc = nearbyMatch?.distance;
 
   const [tagModalOpen, setTagModal] = useState<boolean>(false);
   const [reviewModalOpen, setReviewModal] = useState<boolean>(false);
@@ -58,15 +59,21 @@ export default function PlaceDetailPage() {
 
   const reviews = locationData?.reviews || [];
 
-  function parseLocationData(location: LocationByID): PlaceData {
+  function parseLocationData(
+    location: LocationByID & { coordinates?: any },
+  ): PlaceData {
+    const parsedCoords = parseCoordinates(location.coordinates);
+    const latitude = parsedCoords?.latitude ?? nearbyMatch?.latitude ?? 0;
+    const longitude = parsedCoords?.longitude ?? nearbyMatch?.longitude ?? 0;
+
     return {
       id: location.id,
       imageUrl: "",
       title: location.name,
       rating: location.location_rating_summary[0]?.avg_rating ?? -1,
       distance: distanceToLoc ?? "unknown",
-      latitude: 0,
-      longitude: 0,
+      latitude,
+      longitude,
       tags: location.location_tag_vote_summary.map((item) => {
         const tagObj = Array.isArray(item.tags) ? item.tags[0] : item.tags;
         return {
@@ -91,6 +98,7 @@ export default function PlaceDetailPage() {
         };
       }),
       menuItems: [],
+      nearestTransit: getNearestTransitStation(latitude, longitude),
     };
   }
 
@@ -202,6 +210,12 @@ export default function PlaceDetailPage() {
           <TagsSection
             tags={locationData?.tags || []}
             openModal={() => setModalVisible(true)}
+          />
+
+          {/* NEARBY TRANSIT Section */}
+          <NearbyTransitSection
+            latitude={locationData?.latitude}
+            longitude={locationData?.longitude}
           />
 
           {/* TOP MENUS Section */}

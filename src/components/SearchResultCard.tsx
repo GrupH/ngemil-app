@@ -1,6 +1,7 @@
 import ImagePlaceholder from "@/components/ImagePlaceholder";
 import LocationPin from "@/components/LocationPin";
 import Tag from "@/components/Tag";
+import TransitBadge from "@/components/TransitBadge";
 import { colours } from "@/constants/style";
 import { PlaceData } from "@/types/types";
 import { Star } from "lucide-react-native";
@@ -52,6 +53,11 @@ export default function SearchResultCard({ place, onPress }: SearchResultCardPro
             </View>
           )}
         </View>
+
+        {/* Nearest Transit Station */}
+        {place.nearestTransit && (
+          <TransitBadge station={place.nearestTransit} compact />
+        )}
 
         {/* Tags */}
         {place.tags && place.tags.length > 0 && (

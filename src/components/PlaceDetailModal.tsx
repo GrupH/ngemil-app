@@ -1,4 +1,5 @@
 import LocationPin from "@/components/LocationPin";
+import NearbyTransitSection from "@/components/NearbyTransitSection";
 import PhotoCarousel from "@/components/PhotoCarousel";
 import TagsSection from "@/components/TagsSection";
 import { useTheme } from "@/context/ThemeContext";
@@ -102,6 +103,13 @@ export default function PlaceDetailModal({
         >
           {/* TAGS Section */}
           {place.tags.length > 0 && <TagsSection tags={place.tags} isAdd />}
+
+          {/* NEARBY TRANSIT Section */}
+          <NearbyTransitSection
+            latitude={place.latitude}
+            longitude={place.longitude}
+            compact
+          />
 
           {/* TOP MENUS Section */}
           <TopMenusSection menuItems={place.menuItems || []} />
