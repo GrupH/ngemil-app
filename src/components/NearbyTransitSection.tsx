@@ -2,7 +2,7 @@ import { useTheme } from "@/context/ThemeContext";
 import {
   DEFAULT_TRANSIT_RADIUS_M,
   getNearbyTransitStations,
-  isValidCoordinate,
+  isInsideJabodetabek,
   TRANSIT_META,
   TRANSIT_TYPES,
 } from "@/lib/transit";
@@ -27,15 +27,15 @@ export default function NearbyTransitSection({
   const { colours } = useTheme();
   const [selectedType, setSelectedType] = useState<TransitType | "ALL">("ALL");
 
-  const hasCoords = isValidCoordinate(latitude, longitude);
+  const inJabodetabek = isInsideJabodetabek(latitude, longitude);
 
   const allNearbyStations = useMemo(() => {
-    if (!hasCoords) return [];
+    if (!inJabodetabek) return [];
     return getNearbyTransitStations(latitude, longitude, {
       maxDistanceM,
       limit: 20,
     });
-  }, [hasCoords, latitude, longitude, maxDistanceM]);
+  }, [inJabodetabek, latitude, longitude, maxDistanceM]);
 
   const availableTypes = useMemo(() => {
     const present = new Set(allNearbyStations.map((s) => s.type));
@@ -50,7 +50,7 @@ export default function NearbyTransitSection({
     return filtered.slice(0, compact ? 3 : 6);
   }, [allNearbyStations, selectedType, compact]);
 
-  if (!hasCoords) return null;
+  if (!inJabodetabek) return null;
 
   const handleOpenDirections = (station: NearbyTransitStation) => {
     const url = `https://www.google.com/maps/dir/?api=1&origin=${station.latitude},${station.longitude}&destination=${latitude},${longitude}&travelmode=walking`;

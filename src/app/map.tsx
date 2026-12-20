@@ -12,6 +12,7 @@ import {
   estimateWalkMinutes,
   formatDistanceM,
   getTransitStationsGeoJSON,
+  isInsideJabodetabek,
   TRANSIT_META,
   TRANSIT_TYPES,
 } from "@/lib/transit";
@@ -63,6 +64,10 @@ export default function MapPage() {
   const [selectedStation, setSelectedStation] = useState<TransitStation | null>(
     null,
   );
+  const [isMapInJabodetabek, setIsMapInJabodetabek] = useState<boolean>(
+    () =>
+      coords === null || isInsideJabodetabek(coords.latitude, coords.longitude),
+  );
 
   const cameraRef = useRef<Mapbox.Camera>(null);
   const shapeSourceRef = useRef<Mapbox.ShapeSource>(null);
@@ -82,8 +87,15 @@ export default function MapPage() {
     const zoom = state.properties.zoom;
     setZoomLevel(zoom);
 
-    if (!isPickingLocation) return;
     const [longitude, latitude] = state.properties.center;
+    const inRegion = isInsideJabodetabek(latitude, longitude);
+    setIsMapInJabodetabek((prev) => {
+      if (prev === inRegion) return prev;
+      if (!inRegion) setSelectedStation(null);
+      return inRegion;
+    });
+
+    if (!isPickingLocation) return;
     setPickerCenter({ latitude, longitude });
   }
 
@@ -169,8 +181,16 @@ export default function MapPage() {
     });
   }
 
+  const activeRegionInJabodetabek = isMapInJabodetabek;
+
   const selectedStationDistanceM = useMemo(() => {
-    if (!selectedStation || !coords) return null;
+    if (
+      !selectedStation ||
+      !coords ||
+      !isInsideJabodetabek(coords.latitude, coords.longitude)
+    ) {
+      return null;
+    }
     return (
       calculateDistanceKm(
         coords.latitude,
@@ -198,82 +218,84 @@ export default function MapPage() {
             />
           </View>
 
-          {/* Transit layer filter pills */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.transitFilterRow}
-          >
-            <Pressable
-              onPress={() => {
-                setShowTransit((prev) => {
-                  if (prev) setSelectedStation(null);
-                  return !prev;
-                });
-              }}
-              style={[
-                styles.transitPill,
-                {
-                  backgroundColor: showTransit
-                    ? colours.accent_1
-                    : colours.secondary_bg,
-                  borderColor: showTransit
-                    ? colours.accent_1
-                    : colours.border_1,
-                },
-              ]}
+          {/* Transit layer filter pills (Jabodetabek only) */}
+          {activeRegionInJabodetabek && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.transitFilterRow}
             >
-              <TrainFront
-                color={showTransit ? "#FFFFFF" : colours.text_primary}
-                size={14}
-                strokeWidth={2.4}
-              />
-              <Text
+              <Pressable
+                onPress={() => {
+                  setShowTransit((prev) => {
+                    if (prev) setSelectedStation(null);
+                    return !prev;
+                  });
+                }}
                 style={[
-                  styles.transitPillText,
-                  { color: showTransit ? "#FFFFFF" : colours.text_primary },
+                  styles.transitPill,
+                  {
+                    backgroundColor: showTransit
+                      ? colours.accent_1
+                      : colours.secondary_bg,
+                    borderColor: showTransit
+                      ? colours.accent_1
+                      : colours.border_1,
+                  },
                 ]}
               >
-                Transit
-              </Text>
-            </Pressable>
-
-            {TRANSIT_TYPES.map((type) => {
-              const meta = TRANSIT_META[type];
-              const isActive =
-                showTransit && selectedTransitTypes.includes(type);
-              const Icon = type === "TJ" ? Bus : TrainFront;
-              return (
-                <Pressable
-                  key={type}
-                  onPress={() => toggleTransitType(type)}
+                <TrainFront
+                  color={showTransit ? "#FFFFFF" : colours.text_primary}
+                  size={14}
+                  strokeWidth={2.4}
+                />
+                <Text
                   style={[
-                    styles.transitPill,
-                    {
-                      backgroundColor: isActive
-                        ? meta.color
-                        : colours.secondary_bg,
-                      borderColor: isActive ? meta.color : colours.border_1,
-                    },
+                    styles.transitPillText,
+                    { color: showTransit ? "#FFFFFF" : colours.text_primary },
                   ]}
                 >
-                  <Icon
-                    color={isActive ? "#FFFFFF" : meta.color}
-                    size={13}
-                    strokeWidth={2.4}
-                  />
-                  <Text
+                  Transit
+                </Text>
+              </Pressable>
+
+              {TRANSIT_TYPES.map((type) => {
+                const meta = TRANSIT_META[type];
+                const isActive =
+                  showTransit && selectedTransitTypes.includes(type);
+                const Icon = type === "TJ" ? Bus : TrainFront;
+                return (
+                  <Pressable
+                    key={type}
+                    onPress={() => toggleTransitType(type)}
                     style={[
-                      styles.transitPillText,
-                      { color: isActive ? "#FFFFFF" : meta.color },
+                      styles.transitPill,
+                      {
+                        backgroundColor: isActive
+                          ? meta.color
+                          : colours.secondary_bg,
+                        borderColor: isActive ? meta.color : colours.border_1,
+                      },
                     ]}
                   >
-                    {meta.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+                    <Icon
+                      color={isActive ? "#FFFFFF" : meta.color}
+                      size={13}
+                      strokeWidth={2.4}
+                    />
+                    <Text
+                      style={[
+                        styles.transitPillText,
+                        { color: isActive ? "#FFFFFF" : meta.color },
+                      ]}
+                    >
+                      {meta.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
         </View>
       )}
 
@@ -299,7 +321,7 @@ export default function MapPage() {
               </Pressable>
             </View>
           )}
-          {!isPickingLocation && selectedStation && (
+          {!isPickingLocation && activeRegionInJabodetabek && selectedStation && (
             <View
               style={[
                 styles.stationCard,
@@ -525,7 +547,7 @@ export default function MapPage() {
                 </View>
               </Mapbox.PointAnnotation>
             ))}
-          {showTransit && !isPickingLocation && (
+          {showTransit && activeRegionInJabodetabek && !isPickingLocation && (
             <Mapbox.ShapeSource
               id="transit-stations-source"
               shape={transitGeoJSON}

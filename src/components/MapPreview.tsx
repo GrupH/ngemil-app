@@ -1,6 +1,6 @@
 import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
 import { useTheme } from "@/context/ThemeContext";
-import { getTransitStationsGeoJSON } from "@/lib/transit";
+import { getTransitStationsGeoJSON, isInsideJabodetabek } from "@/lib/transit";
 import { CoordsType } from "@/types/types";
 import Mapbox from "@rnmapbox/maps";
 import { useRouter } from "expo-router";
@@ -32,6 +32,9 @@ export default function MapPreview({ coords }: { coords: CoordsType | null }) {
     }),
     [nearbyLocations],
   );
+
+  const showTransitOverlay =
+    coords === null || isInsideJabodetabek(coords.latitude, coords.longitude);
 
   const transitGeoJSON = useMemo<GeoJSON.FeatureCollection>(
     () => getTransitStationsGeoJSON(),
@@ -73,19 +76,24 @@ export default function MapPreview({ coords }: { coords: CoordsType | null }) {
           }
         />
 
-        {/* Subtle transit station dots underneath spot markers */}
-        <Mapbox.ShapeSource id="preview-transit-source" shape={transitGeoJSON}>
-          <Mapbox.CircleLayer
-            id="preview-transit-dots"
-            style={{
-              circleColor: ["get", "color"],
-              circleStrokeColor: colours.secondary_bg,
-              circleStrokeWidth: 1.5,
-              circleRadius: 4.5,
-              circleOpacity: 0.85,
-            }}
-          />
-        </Mapbox.ShapeSource>
+        {/* Subtle transit station dots underneath spot markers (Jabodetabek only) */}
+        {showTransitOverlay && (
+          <Mapbox.ShapeSource
+            id="preview-transit-source"
+            shape={transitGeoJSON}
+          >
+            <Mapbox.CircleLayer
+              id="preview-transit-dots"
+              style={{
+                circleColor: ["get", "color"],
+                circleStrokeColor: colours.secondary_bg,
+                circleStrokeWidth: 1.5,
+                circleRadius: 4.5,
+                circleOpacity: 0.85,
+              }}
+            />
+          </Mapbox.ShapeSource>
+        )}
 
         {/* Clustered & individual spot markers */}
         {!isLoading && nearbyLocations.length > 0 && (

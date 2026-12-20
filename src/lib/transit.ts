@@ -9,6 +9,17 @@ export const DEFAULT_TRANSIT_RADIUS_M = 2000;
 export const WALKING_DETOUR_FACTOR = 1.25;
 export const WALKING_SPEED_M_PER_MIN = 80; // ~4.8 km/h
 
+/**
+ * Geographic bounding box covering Jabodetabek (Jakarta, Bogor, Depok, Tangerang, Bekasi).
+ * Transit proximity features are intentionally disabled outside this region.
+ */
+export const JABODETABEK_BOUNDS = {
+  minLat: -6.72,
+  maxLat: -6.05,
+  minLng: 106.42,
+  maxLng: 107.25,
+} as const;
+
 export const TRANSIT_TYPES: TransitType[] = ["KRL", "TJ", "MRT", "LRT"];
 
 export const TRANSIT_META: Record<
@@ -87,6 +98,19 @@ export function isValidCoordinate(
   return true;
 }
 
+export function isInsideJabodetabek(
+  latitude?: number | null,
+  longitude?: number | null,
+): boolean {
+  if (!isValidCoordinate(latitude, longitude)) return false;
+  return (
+    latitude! >= JABODETABEK_BOUNDS.minLat &&
+    latitude! <= JABODETABEK_BOUNDS.maxLat &&
+    longitude! >= JABODETABEK_BOUNDS.minLng &&
+    longitude! <= JABODETABEK_BOUNDS.maxLng
+  );
+}
+
 export function formatDistanceM(distanceM: number): string {
   if (distanceM < 1000) {
     const rounded = Math.max(50, Math.round(distanceM / 10) * 10);
@@ -128,7 +152,7 @@ export function getNearbyTransitStations(
   longitude?: number | null,
   options: NearbyTransitOptions = {},
 ): NearbyTransitStation[] {
-  if (!isValidCoordinate(latitude, longitude)) return [];
+  if (!isInsideJabodetabek(latitude, longitude)) return [];
 
   const { types, maxDistanceM = DEFAULT_TRANSIT_RADIUS_M, limit = 6 } = options;
 
