@@ -7,7 +7,10 @@ import { colours } from "@/constants/style";
 import { useLocationContext } from "@/context/LocationContext";
 import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
 import {
+  calculateDistanceKm,
   getLocationById,
+  isWithinSearchRadius,
+  MAX_SEARCH_DISTANCE_KM,
   parseLocationSearchResult,
   searchLocations,
 } from "@/lib/locations";
@@ -57,6 +60,7 @@ export default function SearchPage() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [searchResults, setSearchResults] = useState<PlaceData[]>([]);
+  const [filteredOutFarCount, setFilteredOutFarCount] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
   const [selectedTransitType, setSelectedTransitType] =
     useState<TransitType | null>(null);
@@ -117,10 +121,7 @@ export default function SearchPage() {
     try {
       const updated = recentSearches.filter((item) => item !== term);
       setRecentSearches(updated);
-      await AsyncStorage.setItem(
-        RECENT_SEARCHES_KEY,
-        JSON.stringify(updated),
-      );
+      await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
     } catch (e) {
       console.error("Failed to remove recent search:", e);
     }
@@ -150,6 +151,7 @@ export default function SearchPage() {
 
     if (!debouncedQuery) {
       setSearchResults([]);
+      setFilteredOutFarCount(0);
       setIsSearching(false);
       return;
     }
@@ -161,17 +163,50 @@ export default function SearchPage() {
         if (error) {
           console.error("Global search error:", error);
           setSearchResults([]);
+          setFilteredOutFarCount(0);
         } else {
           const parsed = (data ?? []).map((loc) =>
             parseLocationSearchResult(loc, coords, nearbyLocations),
           );
-          setSearchResults(parsed);
+
+          // Restrict results to locations within MAX_SEARCH_DISTANCE_KM of user (or Jabodetabek if no GPS)
+          const nearbyOnly = parsed.filter((place) =>
+            coords
+              ? isWithinSearchRadius(
+                  coords,
+                  { latitude: place.latitude, longitude: place.longitude },
+                  MAX_SEARCH_DISTANCE_KM,
+                )
+              : isInsideJabodetabek(place.latitude, place.longitude),
+          );
+
+          if (coords) {
+            nearbyOnly.sort(
+              (a, b) =>
+                calculateDistanceKm(
+                  coords.latitude,
+                  coords.longitude,
+                  a.latitude,
+                  a.longitude,
+                ) -
+                calculateDistanceKm(
+                  coords.latitude,
+                  coords.longitude,
+                  b.latitude,
+                  b.longitude,
+                ),
+            );
+          }
+
+          setFilteredOutFarCount(parsed.length - nearbyOnly.length);
+          setSearchResults(nearbyOnly);
         }
       })
       .catch((err) => {
         if (!active) return;
         console.error("Search failed:", err);
         setSearchResults([]);
+        setFilteredOutFarCount(0);
       })
       .finally(() => {
         if (active) setIsSearching(false);
@@ -433,7 +468,7 @@ export default function SearchPage() {
                   subtitle={
                     activeTransitType
                       ? "Try removing the transit filter or exploring another area on the map."
-                      : "Try searching with a different snack, spot, or explore tags below."
+                      : `Showing spots within ${MAX_SEARCH_DISTANCE_KM} km of your location. Try another snack, spot, or tag.`
                   }
                 />
 
@@ -441,15 +476,17 @@ export default function SearchPage() {
                 <View style={styles.fallbackTagsSection}>
                   <Text style={styles.fallbackTitle}>Or try exploring:</Text>
                   <View style={styles.chipsWrap}>
-                    {popularTags.slice(0, 6).map((tag: string, index: number) => (
-                      <Pressable
-                        key={`empty-${tag}-${index}`}
-                        style={styles.categoryChip}
-                        onPress={() => handleSelectTerm(tag)}
-                      >
-                        <Text style={styles.categoryChipText}>{tag}</Text>
-                      </Pressable>
-                    ))}
+                    {popularTags
+                      .slice(0, 6)
+                      .map((tag: string, index: number) => (
+                        <Pressable
+                          key={`empty-${tag}-${index}`}
+                          style={styles.categoryChip}
+                          onPress={() => handleSelectTerm(tag)}
+                        >
+                          <Text style={styles.categoryChipText}>{tag}</Text>
+                        </Pressable>
+                      ))}
                   </View>
                 </View>
               </View>

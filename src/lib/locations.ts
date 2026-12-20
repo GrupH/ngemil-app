@@ -1,6 +1,46 @@
 import { PlaceData } from "@/types/types";
 import { supabase } from "./supabase";
-import { getNearestTransitStation } from "./transit";
+import { getNearestTransitStation, isValidCoordinate } from "./transit";
+
+export const MAX_SEARCH_DISTANCE_KM = 50;
+
+export function buildSearchBoundingBox(
+  latitude: number,
+  longitude: number,
+  radiusKm: number = MAX_SEARCH_DISTANCE_KM,
+): { minLat: number; maxLat: number; minLng: number; maxLng: number } {
+  const latDelta = radiusKm / 111.32;
+  const lngDelta =
+    radiusKm / (111.32 * Math.max(0.1, Math.cos((latitude * Math.PI) / 180)));
+
+  return {
+    minLat: Math.max(-90, latitude - latDelta),
+    maxLat: Math.min(90, latitude + latDelta),
+    minLng: Math.max(-180, longitude - lngDelta),
+    maxLng: Math.min(180, longitude + lngDelta),
+  };
+}
+
+export function isWithinSearchRadius(
+  userCoords: { latitude: number; longitude: number },
+  targetCoords: { latitude: number; longitude: number },
+  maxDistanceKm: number = MAX_SEARCH_DISTANCE_KM,
+): boolean {
+  if (
+    !isValidCoordinate(targetCoords.latitude, targetCoords.longitude) ||
+    !isValidCoordinate(userCoords.latitude, userCoords.longitude)
+  ) {
+    return false;
+  }
+  return (
+    calculateDistanceKm(
+      userCoords.latitude,
+      userCoords.longitude,
+      targetCoords.latitude,
+      targetCoords.longitude,
+    ) <= maxDistanceKm
+  );
+}
 
 export async function getAllLocations() {
   return supabase.from("locations").select(`
