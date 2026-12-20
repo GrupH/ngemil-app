@@ -4,20 +4,26 @@ import PlaceDetailModal from "@/components/PlaceDetailModal";
 import SearchBar from "@/components/SearchBar";
 import SearchResultCard from "@/components/SearchResultCard";
 import { colours } from "@/constants/style";
+import { useLocationContext } from "@/context/LocationContext";
 import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
-import { useLocation } from "@/hooks/useLocation";
 import {
   getLocationById,
   parseLocationSearchResult,
   searchLocations,
 } from "@/lib/locations";
 import { getAllTags } from "@/lib/tags";
-import { PlaceData } from "@/types/types";
+import {
+  getNearestTransitStation,
+  isInsideJabodetabek,
+  TRANSIT_META,
+  TRANSIT_TYPES,
+} from "@/lib/transit";
+import { PlaceData, TransitType } from "@/types/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { History, Sparkles, X } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { Bus, History, Sparkles, TrainFront, X } from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -42,14 +48,18 @@ const DEFAULT_TAGS = [
 
 export default function SearchPage() {
   const router = useRouter();
-  const { coords } = useLocation();
+  const { coords } = useLocationContext();
   const { nearbyLocations } = useNearbyLocationContext();
+  const inJabodetabek =
+    coords !== null && isInsideJabodetabek(coords.latitude, coords.longitude);
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [searchResults, setSearchResults] = useState<PlaceData[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [selectedTransitType, setSelectedTransitType] =
+    useState<TransitType | null>(null);
 
   // Modal details state
   const [modalVisible, setModalVisible] = useState(false);
@@ -212,7 +222,39 @@ export default function SearchPage() {
     }
   };
 
+  const activeTransitType = inJabodetabek ? selectedTransitType : null;
   const hasQuery = query.trim().length > 0;
+  const hasTransitFilter = activeTransitType !== null;
+  const showResultsView = hasQuery || hasTransitFilter;
+
+  const filteredResults = useMemo(() => {
+    const sourceList = hasQuery ? searchResults : nearbyLocations;
+    if (!activeTransitType) return sourceList;
+
+    return sourceList
+      .map((place): PlaceData | null => {
+        const matchingStation = getNearestTransitStation(
+          place.latitude,
+          place.longitude,
+          { types: [activeTransitType], maxDistanceM: 1500 },
+        );
+        if (!matchingStation) return null;
+        return {
+          ...place,
+          nearestTransit: matchingStation,
+        };
+      })
+      .filter((p): p is PlaceData => p !== null)
+      .sort(
+        (a, b) =>
+          (a.nearestTransit?.distance_m ?? Infinity) -
+          (b.nearestTransit?.distance_m ?? Infinity),
+      );
+  }, [hasQuery, searchResults, nearbyLocations, activeTransitType]);
+
+  const toggleTransitFilter = (type: TransitType) => {
+    setSelectedTransitType((prev) => (prev === type ? null : type));
+  };
 
   return (
     <SafeAreaView style={styles.page}>
@@ -245,8 +287,52 @@ export default function SearchPage() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* VIEW A: Pre-search (Empty query) */}
-        {!hasQuery && (
+        {/* Transit Proximity Quick Filter Row (Jabodetabek only) */}
+        {inJabodetabek && (
+          <View style={styles.transitFilterSection}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.transitFilterScroll}
+            >
+              {TRANSIT_TYPES.map((type) => {
+                const meta = TRANSIT_META[type];
+                const active = activeTransitType === type;
+                const Icon = type === "TJ" ? Bus : TrainFront;
+                return (
+                  <Pressable
+                    key={type}
+                    onPress={() => toggleTransitFilter(type)}
+                    style={[
+                      styles.transitFilterChip,
+                      {
+                        backgroundColor: active ? meta.color : meta.bgLight,
+                        borderColor: active ? meta.color : "transparent",
+                      },
+                    ]}
+                  >
+                    <Icon
+                      color={active ? "#FFFFFF" : meta.color}
+                      size={13}
+                      strokeWidth={2.4}
+                    />
+                    <Text
+                      style={[
+                        styles.transitFilterText,
+                        { color: active ? "#FFFFFF" : meta.color },
+                      ]}
+                    >
+                      Near {meta.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* VIEW A: Pre-search (Empty query & no transit filter) */}
+        {!showResultsView && (
           <View style={styles.preSearchContainer}>
             {/* Recent Searches (GoFood style) */}
             {recentSearches.length > 0 && (
@@ -309,23 +395,25 @@ export default function SearchPage() {
         )}
 
         {/* VIEW B: Active Search & Results */}
-        {hasQuery && (
+        {showResultsView && (
           <View style={styles.resultsContainer}>
-            {isSearching ? (
+            {hasQuery && isSearching ? (
               <View style={styles.loadingContainer}>
                 <ActivityIndicator size="large" color={colours.accent_1} />
                 <Text style={styles.loadingText}>
                   Searching spots for "{debouncedQuery}"...
                 </Text>
               </View>
-            ) : searchResults.length > 0 ? (
+            ) : filteredResults.length > 0 ? (
               <View style={styles.resultsSection}>
                 <Text style={styles.sectionTitle}>
-                  SPOTS FOUND ({searchResults.length})
+                  {activeTransitType && !hasQuery
+                    ? `NEAR ${activeTransitType} (${filteredResults.length})`
+                    : `SPOTS FOUND (${filteredResults.length})`}
                 </Text>
 
                 <View style={styles.cardsList}>
-                  {searchResults.map((place) => (
+                  {filteredResults.map((place) => (
                     <SearchResultCard
                       key={place.id}
                       place={place}
@@ -337,8 +425,16 @@ export default function SearchPage() {
             ) : (
               <View style={styles.noResultsWrapper}>
                 <NoResults
-                  title={`No spots found for "${debouncedQuery}"`}
-                  subtitle="Try searching with a different snack, spot, or explore tags below."
+                  title={
+                    activeTransitType && !hasQuery
+                      ? `No nearby spots within 1.5 km of a ${activeTransitType} station`
+                      : `No spots found for "${debouncedQuery}"`
+                  }
+                  subtitle={
+                    activeTransitType
+                      ? "Try removing the transit filter or exploring another area on the map."
+                      : "Try searching with a different snack, spot, or explore tags below."
+                  }
                 />
 
                 {/* Helpful category fallback chips under empty state */}
@@ -393,8 +489,29 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 16,
     paddingBottom: 40,
+  },
+  transitFilterSection: {
+    marginBottom: 20,
+    marginHorizontal: -20,
+  },
+  transitFilterScroll: {
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  transitFilterChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  transitFilterText: {
+    fontSize: 12,
+    fontWeight: "700",
   },
   preSearchContainer: {
     gap: 28,

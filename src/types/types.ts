@@ -3,6 +3,23 @@ export type CoordsType = {
   longitude: number;
 }
 
+export type TransitType = "KRL" | "TJ" | "MRT" | "LRT";
+
+export type TransitStation = {
+  id: string;
+  name: string;
+  type: TransitType;
+  line: string;
+  latitude: number;
+  longitude: number;
+};
+
+export type NearbyTransitStation = TransitStation & {
+  distance_m: number;
+  distanceLabel: string;
+  walkMinutes: number;
+};
+
 export type SpotProps = {
   imageUrl: string;
   title: string;
@@ -10,6 +27,7 @@ export type SpotProps = {
   distance: string;
   tags: { name: string; count: number }[];
   description: string;
+  nearestTransit?: NearbyTransitStation | null;
   onPress?: () => void;
 };
 
@@ -111,4 +129,5 @@ export type PlaceData = {
   photos?: string[];
   reviews?: Review[];
   menuItems?: MenuItem[];
+  nearestTransit?: NearbyTransitStation | null;
 };

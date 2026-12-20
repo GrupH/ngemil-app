@@ -1,5 +1,6 @@
 import LocationPin from "@/components/LocationPin";
 import Tag from "@/components/Tag";
+import TransitBadge from "@/components/TransitBadge";
 import { useTheme } from "@/context/ThemeContext";
 import { SpotProps } from "@/types/types";
 import { Star } from "lucide-react-native";
@@ -13,6 +14,7 @@ export default function SpotOfTheDayCard({
   distance,
   tags,
   description,
+  nearestTransit,
   onPress,
 }: SpotProps) {
   const { colours } = useTheme();
@@ -64,9 +66,12 @@ export default function SpotOfTheDayCard({
 
       {/* Bottom Content Section */}
       <View style={styles.content}>
-        <Text style={[styles.title, { color: colours.text_primary }]}>
-          {title}
-        </Text>
+        <View style={styles.titleBlock}>
+          <Text style={[styles.title, { color: colours.text_primary }]}>
+            {title}
+          </Text>
+          {nearestTransit && <TransitBadge station={nearestTransit} />}
+        </View>
 
         {/* Tags Row */}
         <View style={styles.tagRow}>
@@ -141,6 +146,9 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     gap: 16,
+  },
+  titleBlock: {
+    gap: 8,
   },
   title: {
     fontSize: 18,

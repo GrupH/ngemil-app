@@ -1,5 +1,6 @@
 import LocationPin from "@/components/LocationPin";
 import Tag from "@/components/Tag";
+import TransitBadge from "@/components/TransitBadge";
 import { useTheme } from "@/context/ThemeContext";
 import { SpotProps } from "@/types/types";
 import { Star } from "lucide-react-native";
@@ -13,6 +14,7 @@ export default function NearbySpotCard({
   distance,
   tags,
   description,
+  nearestTransit,
   onPress,
 }: SpotProps) {
   const { colours } = useTheme();
@@ -71,6 +73,14 @@ export default function NearbySpotCard({
         >
           {title}
         </Text>
+
+        {nearestTransit && (
+          <TransitBadge
+            station={nearestTransit}
+            compact
+            showStationName={false}
+          />
+        )}
 
         {/* Tags Row */}
         <View style={styles.tagRow}>

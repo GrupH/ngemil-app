@@ -8,12 +8,29 @@ import { useLocationContext } from "@/context/LocationContext";
 import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/hooks/auth";
-import { CoordsType } from "@/types/types";
+import {
+  estimateWalkMinutes,
+  formatDistanceM,
+  getTransitStationsGeoJSON,
+  isInsideJabodetabek,
+  TRANSIT_META,
+  TRANSIT_TYPES,
+} from "@/lib/transit";
+import { calculateDistanceKm } from "@/lib/locations";
+import { CoordsType, TransitStation, TransitType } from "@/types/types";
 import Mapbox from "@rnmapbox/maps";
 import { useRouter } from "expo-router";
-import { LocateFixed, MapPin, Plus } from "lucide-react-native";
+import {
+  Bus,
+  Footprints,
+  LocateFixed,
+  MapPin,
+  Plus,
+  TrainFront,
+  X,
+} from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_TOKEN!);
 
@@ -40,6 +57,18 @@ export default function MapPage() {
 
   const [zoomLevel, setZoomLevel] = useState<number>(0);
 
+  const [showTransit, setShowTransit] = useState<boolean>(true);
+  const [selectedTransitTypes, setSelectedTransitTypes] = useState<
+    TransitType[]
+  >([]);
+  const [selectedStation, setSelectedStation] = useState<TransitStation | null>(
+    null,
+  );
+  const [isMapInJabodetabek, setIsMapInJabodetabek] = useState<boolean>(
+    () =>
+      coords === null || isInsideJabodetabek(coords.latitude, coords.longitude),
+  );
+
   const cameraRef = useRef<Mapbox.Camera>(null);
   const shapeSourceRef = useRef<Mapbox.ShapeSource>(null);
 
@@ -58,8 +87,15 @@ export default function MapPage() {
     const zoom = state.properties.zoom;
     setZoomLevel(zoom);
 
-    if (!isPickingLocation) return;
     const [longitude, latitude] = state.properties.center;
+    const inRegion = isInsideJabodetabek(latitude, longitude);
+    setIsMapInJabodetabek((prev) => {
+      if (prev === inRegion) return prev;
+      if (!inRegion) setSelectedStation(null);
+      return inRegion;
+    });
+
+    if (!isPickingLocation) return;
     setPickerCenter({ latitude, longitude });
   }
 
@@ -74,15 +110,24 @@ export default function MapPage() {
   }
 
   function handleChangeLocation(location: LocationResult) {
-    selectCoords({
+    return {
       latitude: location.latitude,
       longitude: location.longitude,
-    });
+    };
   }
 
   async function handleClusterPress(e: any) {
     const feature = e.features?.[0];
-    if (!feature?.properties?.cluster) return;
+    if (!feature) return;
+
+    if (!feature.properties?.cluster) {
+      cameraRef.current?.setCamera({
+        centerCoordinate: feature.geometry.coordinates,
+        zoomLevel: Math.max(zoomLevel, 15),
+        animationDuration: 400,
+      });
+      return;
+    }
 
     const zoom = await shapeSourceRef.current?.getClusterExpansionZoom(feature);
     cameraRef.current?.setCamera({
@@ -105,26 +150,158 @@ export default function MapPage() {
     [nearbyLocations],
   );
 
+  const transitGeoJSON = useMemo<GeoJSON.FeatureCollection>(
+    () => getTransitStationsGeoJSON(selectedTransitTypes),
+    [selectedTransitTypes],
+  );
+
+  function toggleTransitType(type: TransitType) {
+    if (!showTransit) {
+      setShowTransit(true);
+      setSelectedTransitTypes([type]);
+      return;
+    }
+    setSelectedTransitTypes((prev) =>
+      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type],
+    );
+  }
+
+  function handleTransitPress(e: any) {
+    const feature = e.features?.[0];
+    if (!feature?.properties) return;
+    const props = feature.properties;
+    const [longitude, latitude] = feature.geometry.coordinates;
+    setSelectedStation({
+      id: props.id,
+      name: props.name,
+      type: props.type as TransitType,
+      line: props.line,
+      latitude,
+      longitude,
+    });
+  }
+
+  const activeRegionInJabodetabek = isMapInJabodetabek;
+
+  const selectedStationDistanceM = useMemo(() => {
+    if (
+      !selectedStation ||
+      !coords ||
+      !isInsideJabodetabek(coords.latitude, coords.longitude)
+    ) {
+      return null;
+    }
+    return (
+      calculateDistanceKm(
+        coords.latitude,
+        coords.longitude,
+        selectedStation.latitude,
+        selectedStation.longitude,
+      ) * 1000
+    );
+  }, [selectedStation, coords]);
+
   return (
     <View style={[styles.page, { backgroundColor: colours.primary_bg }]}>
       {!isPickingLocation && (
-        <View style={styles.headerContainer}>
-          <BackButton
-            onPress={() =>
-              router.canGoBack() ? router.back() : router.replace("/")
-            }
-            type="Back"
-          />
-          <LocationSelector
-            currLocation={currLocation}
-            onSelect={handleChangeLocation}
-          />
+        <View style={styles.headerWrapper}>
+          <View style={styles.headerContainer}>
+            <BackButton
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace("/")
+              }
+              type="Back"
+            />
+            <LocationSelector
+              currLocation={currLocation}
+              onSelect={handleChangeLocation}
+            />
+          </View>
+
+          {/* Transit layer filter pills (Jabodetabek only) */}
+          {activeRegionInJabodetabek && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.transitFilterRow}
+            >
+              <Pressable
+                onPress={() => {
+                  setShowTransit((prev) => {
+                    if (prev) setSelectedStation(null);
+                    return !prev;
+                  });
+                }}
+                style={[
+                  styles.transitPill,
+                  {
+                    backgroundColor: showTransit
+                      ? colours.accent_1
+                      : colours.secondary_bg,
+                    borderColor: showTransit
+                      ? colours.accent_1
+                      : colours.border_1,
+                  },
+                ]}
+              >
+                <TrainFront
+                  color={showTransit ? "#FFFFFF" : colours.text_primary}
+                  size={14}
+                  strokeWidth={2.4}
+                />
+                <Text
+                  style={[
+                    styles.transitPillText,
+                    { color: showTransit ? "#FFFFFF" : colours.text_primary },
+                  ]}
+                >
+                  Transit
+                </Text>
+              </Pressable>
+
+              {TRANSIT_TYPES.map((type) => {
+                const meta = TRANSIT_META[type];
+                const isActive =
+                  showTransit && selectedTransitTypes.includes(type);
+                const Icon = type === "TJ" ? Bus : TrainFront;
+                return (
+                  <Pressable
+                    key={type}
+                    onPress={() => toggleTransitType(type)}
+                    style={[
+                      styles.transitPill,
+                      {
+                        backgroundColor: isActive
+                          ? meta.color
+                          : colours.secondary_bg,
+                        borderColor: isActive ? meta.color : colours.border_1,
+                      },
+                    ]}
+                  >
+                    <Icon
+                      color={isActive ? "#FFFFFF" : meta.color}
+                      size={13}
+                      strokeWidth={2.4}
+                    />
+                    <Text
+                      style={[
+                        styles.transitPillText,
+                        { color: isActive ? "#FFFFFF" : meta.color },
+                      ]}
+                    >
+                      {meta.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
         </View>
       )}
 
       {!isPickingLocation && (
         <>
-          {isManual && coords && (
+          {isManual && coords && !selectedStation && (
             <View style={styles.resetLocationContainer}>
               <Pressable
                 style={[
@@ -144,7 +321,118 @@ export default function MapPage() {
               </Pressable>
             </View>
           )}
-          {coords && (
+          {!isPickingLocation && activeRegionInJabodetabek && selectedStation && (
+            <View
+              style={[
+                styles.stationCard,
+                {
+                  backgroundColor: colours.card_bg,
+                  borderColor: colours.border_1,
+                },
+              ]}
+            >
+              <View style={styles.stationCardHeader}>
+                <View
+                  style={[
+                    styles.stationTypeBadge,
+                    {
+                      backgroundColor: colours.isDark
+                        ? TRANSIT_META[selectedStation.type].bgDark
+                        : TRANSIT_META[selectedStation.type].bgLight,
+                    },
+                  ]}
+                >
+                  {selectedStation.type === "TJ" ? (
+                    <Bus
+                      color={TRANSIT_META[selectedStation.type].color}
+                      size={13}
+                      strokeWidth={2.4}
+                    />
+                  ) : (
+                    <TrainFront
+                      color={TRANSIT_META[selectedStation.type].color}
+                      size={13}
+                      strokeWidth={2.4}
+                    />
+                  )}
+                  <Text
+                    style={[
+                      styles.stationTypeText,
+                      { color: TRANSIT_META[selectedStation.type].color },
+                    ]}
+                  >
+                    {TRANSIT_META[selectedStation.type].label}
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={() => setSelectedStation(null)}
+                  hitSlop={8}
+                >
+                  <X color={colours.text_secondary} size={18} />
+                </Pressable>
+              </View>
+
+              <Text
+                style={[
+                  styles.stationCardTitle,
+                  { color: colours.text_primary },
+                ]}
+              >
+                {selectedStation.name}
+              </Text>
+              <Text
+                style={[
+                  styles.stationCardSubtitle,
+                  { color: colours.text_secondary },
+                ]}
+              >
+                {selectedStation.line}
+              </Text>
+
+              <View style={styles.stationCardFooter}>
+                {selectedStationDistanceM !== null && (
+                  <View style={styles.stationDistRow}>
+                    <Footprints color={colours.text_secondary} size={13} />
+                    <Text
+                      style={[
+                        styles.stationDistText,
+                        { color: colours.text_primary },
+                      ]}
+                    >
+                      {formatDistanceM(selectedStationDistanceM)} ·{" "}
+                      {estimateWalkMinutes(selectedStationDistanceM)} min walk
+                    </Text>
+                  </View>
+                )}
+
+                <Pressable
+                  onPress={() => {
+                    selectCoords({
+                      latitude: selectedStation.latitude,
+                      longitude: selectedStation.longitude,
+                    });
+                    cameraRef.current?.setCamera({
+                      centerCoordinate: [
+                        selectedStation.longitude,
+                        selectedStation.latitude,
+                      ],
+                      zoomLevel: 15,
+                      animationDuration: 450,
+                    });
+                    setSelectedStation(null);
+                  }}
+                  style={[
+                    styles.exploreAreaButton,
+                    { backgroundColor: colours.accent_1 },
+                  ]}
+                >
+                  <Text style={styles.exploreAreaText}>Explore nearby</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+          {coords && !selectedStation && (
             <View style={styles.addLocationContainer}>
               <Pressable
                 style={[
@@ -259,6 +547,46 @@ export default function MapPage() {
                 </View>
               </Mapbox.PointAnnotation>
             ))}
+          {showTransit && activeRegionInJabodetabek && !isPickingLocation && (
+            <Mapbox.ShapeSource
+              id="transit-stations-source"
+              shape={transitGeoJSON}
+              onPress={handleTransitPress}
+            >
+              <Mapbox.CircleLayer
+                id="transit-circles"
+                style={{
+                  circleColor: ["get", "color"],
+                  circleStrokeColor: colours.secondary_bg,
+                  circleStrokeWidth: 2.5,
+                  circleRadius: [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    12,
+                    5,
+                    16,
+                    8,
+                  ],
+                }}
+              />
+              <Mapbox.SymbolLayer
+                id="transit-labels"
+                minZoomLevel={13}
+                style={{
+                  textField: ["concat", ["get", "type"], " ", ["get", "name"]],
+                  textSize: 11,
+                  textOffset: [0, 1.3],
+                  textAnchor: "top",
+                  textColor: colours.text_primary,
+                  textHaloColor: colours.secondary_bg,
+                  textHaloWidth: 1.5,
+                  textAllowOverlap: false,
+                  textOptional: true,
+                }}
+              />
+            </Mapbox.ShapeSource>
+          )}
           {!isLoading && (
             <Mapbox.ShapeSource
               id="locations-source"
@@ -269,51 +597,148 @@ export default function MapPage() {
               clusterMaxZoomLevel={13}
               onPress={handleClusterPress}
             >
-              {/* Cluster bubbles (size grows with count) */}
+              {/* Soft outer translucent glow halo for depth */}
+              <Mapbox.CircleLayer
+                id="clusters-outer-halo"
+                maxZoomLevel={14}
+                filter={["has", "point_count"]}
+                style={{
+                  circleColor: [
+                    "step",
+                    ["get", "point_count"],
+                    "#949FF1",
+                    10,
+                    "#7B86E8",
+                    30,
+                    "#6366F1",
+                  ],
+                  circleOpacity: isDarkMode ? 0.28 : 0.2,
+                  circleRadius: [
+                    "step",
+                    ["get", "point_count"],
+                    26,
+                    10,
+                    31,
+                    30,
+                    36,
+                  ],
+                }}
+              />
+
+              {/* Crisp elevated ring separating bubble from map & transit dots */}
+              <Mapbox.CircleLayer
+                id="clusters-ring"
+                maxZoomLevel={14}
+                filter={["has", "point_count"]}
+                style={{
+                  circleColor: colours.secondary_bg,
+                  circleOpacity: 0.96,
+                  circleRadius: [
+                    "step",
+                    ["get", "point_count"],
+                    20,
+                    10,
+                    24,
+                    30,
+                    28,
+                  ],
+                }}
+              />
+
+              {/* Filled density-stepped core bubble */}
               <Mapbox.CircleLayer
                 id="clusters"
                 maxZoomLevel={14}
                 filter={["has", "point_count"]}
                 style={{
-                  circleColor: colours.primary_bg,
-                  circleStrokeColor: colours.accent_1,
+                  circleColor: [
+                    "step",
+                    ["get", "point_count"],
+                    "#949FF1",
+                    10,
+                    "#7B86E8",
+                    30,
+                    "#6366F1",
+                  ],
+                  circleStrokeColor: "#FFFFFF",
                   circleStrokeWidth: 2,
                   circleRadius: [
                     "step",
                     ["get", "point_count"],
-                    16,
+                    17,
                     10,
-                    20,
-                    50,
-                    26,
+                    21,
+                    30,
+                    25,
                   ],
                 }}
               />
 
-              {/* Count label */}
+              {/* Bold centered count label */}
               <Mapbox.SymbolLayer
                 id="cluster-count"
                 maxZoomLevel={14}
                 filter={["has", "point_count"]}
                 style={{
                   textField: ["get", "point_count_abbreviated"],
-                  textSize: 13,
-                  textColor: colours.text_primary,
+                  textFont: ["Open Sans Bold", "Arial Unicode MS Bold"],
+                  textSize: [
+                    "step",
+                    ["get", "point_count"],
+                    13,
+                    10,
+                    14,
+                    30,
+                    16,
+                  ],
+                  textColor: "#FFFFFF",
                   textAllowOverlap: true,
                   textIgnorePlacement: true,
                 }}
               />
 
-              {/* Locations that aren't part of any cluster */}
+              {/* Soft halo behind single unclustered spots */}
+              <Mapbox.CircleLayer
+                id="single-points-halo"
+                maxZoomLevel={14}
+                filter={["!", ["has", "point_count"]]}
+                style={{
+                  circleColor: colours.accent_1,
+                  circleOpacity: isDarkMode ? 0.3 : 0.22,
+                  circleRadius: 13,
+                }}
+              />
+
+              {/* Single unclustered spot marker */}
               <Mapbox.CircleLayer
                 id="single-points"
                 maxZoomLevel={14}
                 filter={["!", ["has", "point_count"]]}
                 style={{
                   circleColor: colours.accent_1,
-                  circleStrokeColor: colours.primary_bg,
-                  circleStrokeWidth: 2,
-                  circleRadius: 8,
+                  circleStrokeColor: "#FFFFFF",
+                  circleStrokeWidth: 2.5,
+                  circleRadius: 7.5,
+                }}
+              />
+
+              {/* Spot name label under single unclustered marker */}
+              <Mapbox.SymbolLayer
+                id="single-point-labels"
+                minZoomLevel={12.5}
+                maxZoomLevel={14}
+                filter={["!", ["has", "point_count"]]}
+                style={{
+                  textField: ["get", "title"],
+                  textFont: ["Open Sans Bold", "Arial Unicode MS Regular"],
+                  textSize: 11,
+                  textOffset: [0, 1.35],
+                  textAnchor: "top",
+                  textMaxWidth: 10,
+                  textColor: colours.text_primary,
+                  textHaloColor: colours.secondary_bg,
+                  textHaloWidth: 1.8,
+                  textOptional: true,
                 }}
               />
             </Mapbox.ShapeSource>
@@ -335,14 +760,111 @@ const styles = StyleSheet.create({
     height: "100%",
     width: "100%",
   },
-  headerContainer: {
+  headerWrapper: {
     position: "absolute",
     width: "100%",
-    padding: 24,
     top: 0,
     zIndex: 10,
+  },
+  headerContainer: {
+    width: "100%",
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    paddingBottom: 12,
     flexDirection: "row",
     gap: 24,
+  },
+  transitFilterRow: {
+    paddingHorizontal: 24,
+    gap: 8,
+    paddingBottom: 4,
+  },
+  transitPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+  },
+  transitPillText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  stationCard: {
+    position: "absolute",
+    bottom: 24,
+    left: 20,
+    right: 20,
+    zIndex: 12,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    padding: 16,
+    gap: 6,
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+  },
+  stationCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  stationTypeBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  stationTypeText: {
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  stationCardTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    marginTop: 2,
+  },
+  stationCardSubtitle: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  stationCardFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 8,
+    gap: 10,
+  },
+  stationDistRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    flex: 1,
+  },
+  stationDistText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  exploreAreaButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  exploreAreaText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "800",
   },
   map: {
     flex: 1,

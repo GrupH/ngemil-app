@@ -1,4 +1,5 @@
 import { getNearbyLocations } from "@/lib/locations";
+import { getNearestTransitStation } from "@/lib/transit";
 import { NearbyLocations, PlaceData } from "@/types/types";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
@@ -20,6 +21,7 @@ const NearbyLocationContext = createContext({
       photos: [],
       reviews: [],
       menuItems: [],
+      nearestTransit: null,
     },
   ],
   isLoading: false,
@@ -53,6 +55,10 @@ function NearbyLocationProvider({ children }: { children: React.ReactNode }) {
       photos: [],
       reviews: [],
       menuItems: [],
+      nearestTransit: getNearestTransitStation(
+        location.latitude,
+        location.longitude,
+      ),
     };
   }
 
