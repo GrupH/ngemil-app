@@ -67,6 +67,7 @@ export default function NearbyTransitSection({
         <View style={styles.filterRow}>
           <Pressable
             onPress={() => setSelectedType("ALL")}
+            hitSlop={4}
             style={[
               styles.filterChip,
               {
@@ -101,6 +102,7 @@ export default function NearbyTransitSection({
               <Pressable
                 key={type}
                 onPress={() => setSelectedType(type)}
+                hitSlop={4}
                 style={[
                   styles.filterChip,
                   {
@@ -239,17 +241,17 @@ const styles = StyleSheet.create({
   filterRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 12,
+    gap: 6,
+    marginBottom: 10,
   },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
     borderRadius: 999,
     borderWidth: 1,
   },
   filterChipText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: "700",
   },
   list: {

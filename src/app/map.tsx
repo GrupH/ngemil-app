@@ -232,6 +232,7 @@ export default function MapPage() {
                     return !prev;
                   });
                 }}
+                hitSlop={4}
                 style={[
                   styles.transitPill,
                   {
@@ -246,7 +247,7 @@ export default function MapPage() {
               >
                 <TrainFront
                   color={showTransit ? "#FFFFFF" : colours.text_primary}
-                  size={14}
+                  size={12}
                   strokeWidth={2.4}
                 />
                 <Text
@@ -268,6 +269,7 @@ export default function MapPage() {
                   <Pressable
                     key={type}
                     onPress={() => toggleTransitType(type)}
+                    hitSlop={4}
                     style={[
                       styles.transitPill,
                       {
@@ -280,7 +282,7 @@ export default function MapPage() {
                   >
                     <Icon
                       color={isActive ? "#FFFFFF" : meta.color}
-                      size={13}
+                      size={11}
                       strokeWidth={2.4}
                     />
                     <Text
@@ -770,23 +772,23 @@ const styles = StyleSheet.create({
     width: "100%",
     paddingHorizontal: 24,
     paddingTop: 24,
-    paddingBottom: 12,
+    paddingBottom: 8,
     flexDirection: "row",
     gap: 24,
   },
   transitFilterRow: {
     paddingHorizontal: 24,
-    gap: 8,
+    gap: 6,
     paddingBottom: 4,
   },
   transitPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: 999,
-    borderWidth: 1.5,
+    borderWidth: 1,
     elevation: 2,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
@@ -794,7 +796,7 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
   },
   transitPillText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
   },
   stationCard: {

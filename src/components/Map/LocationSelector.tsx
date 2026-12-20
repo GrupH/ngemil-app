@@ -1,4 +1,14 @@
 import { colours } from "@/constants/style";
+import { useLocationContext } from "@/context/LocationContext";
+import {
+  buildSearchBoundingBox,
+  calculateDistanceKm,
+  isWithinSearchRadius,
+  MAX_SEARCH_DISTANCE_KM,
+} from "@/lib/locations";
+import { isInsideJabodetabek, JABODETABEK_BOUNDS } from "@/lib/transit";
+import { CoordsType } from "@/types/types";
+import * as Location from "expo-location";
 import { MapPin, Search, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -27,7 +37,36 @@ export type LocationResult = {
 async function searchLocations(
   query: string,
   signal: AbortSignal,
+  userCoords: CoordsType | null,
+  countryCode: string | null,
 ): Promise<LocationResult[]> {
+  const useLocalCoords = userCoords !== null;
+  const inJabodetabek =
+    userCoords === null ||
+    isInsideJabodetabek(userCoords.latitude, userCoords.longitude);
+
+  let bbox: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+  if (useLocalCoords) {
+    const localBox = buildSearchBoundingBox(
+      userCoords.latitude,
+      userCoords.longitude,
+      MAX_SEARCH_DISTANCE_KM,
+    );
+    // When in Jabodetabek, also clamp inside Jabodetabek bounds
+    bbox = inJabodetabek
+      ? {
+          minLat: Math.max(localBox.minLat, JABODETABEK_BOUNDS.minLat),
+          maxLat: Math.min(localBox.maxLat, JABODETABEK_BOUNDS.maxLat),
+          minLng: Math.max(localBox.minLng, JABODETABEK_BOUNDS.minLng),
+          maxLng: Math.min(localBox.maxLng, JABODETABEK_BOUNDS.maxLng),
+        }
+      : localBox;
+  } else {
+    bbox = JABODETABEK_BOUNDS;
+  }
+
+  const effectiveCountry = countryCode ?? (inJabodetabek ? "id" : null);
+
   const params = new URLSearchParams({
     q: query,
     access_token: MAPBOX_TOKEN,
@@ -35,7 +74,15 @@ async function searchLocations(
     limit: "6",
     types: "place,locality,neighborhood,district",
     language: "en",
+    bbox: `${bbox.minLng},${bbox.minLat},${bbox.maxLng},${bbox.maxLat}`,
   });
+
+  if (useLocalCoords) {
+    params.set("proximity", `${userCoords.longitude},${userCoords.latitude}`);
+  }
+  if (effectiveCountry) {
+    params.set("country", effectiveCountry.toLowerCase());
+  }
 
   const res = await fetch(
     `https://api.mapbox.com/search/geocode/v6/forward?${params}`,
@@ -44,13 +91,58 @@ async function searchLocations(
   if (!res.ok) throw new Error(`Mapbox error ${res.status}`);
   const json = await res.json();
 
-  return (json.features ?? []).map((f: any) => ({
-    id: f.id,
-    name: f.properties.name,
-    context: f.properties.place_formatted ?? "",
-    longitude: f.geometry.coordinates[0],
-    latitude: f.geometry.coordinates[1],
-  }));
+  const mapped: LocationResult[] = (json.features ?? [])
+    .filter((f: any) => {
+      const [lng, lat] = f.geometry.coordinates;
+      // Enforce same-country match when known
+      const resultCountry = f.properties?.context?.country?.country_code;
+      if (
+        effectiveCountry &&
+        resultCountry &&
+        String(resultCountry).toLowerCase() !== effectiveCountry.toLowerCase()
+      ) {
+        return false;
+      }
+      // Enforce circular radius (bbox corners extend ~1.41x beyond radius)
+      if (
+        useLocalCoords &&
+        !isWithinSearchRadius(
+          userCoords,
+          { latitude: lat, longitude: lng },
+          MAX_SEARCH_DISTANCE_KM,
+        )
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .map((f: any) => ({
+      id: f.id,
+      name: f.properties.name,
+      context: f.properties.place_formatted ?? "",
+      longitude: f.geometry.coordinates[0],
+      latitude: f.geometry.coordinates[1],
+    }));
+
+  if (useLocalCoords) {
+    mapped.sort(
+      (a, b) =>
+        calculateDistanceKm(
+          userCoords.latitude,
+          userCoords.longitude,
+          a.latitude,
+          a.longitude,
+        ) -
+        calculateDistanceKm(
+          userCoords.latitude,
+          userCoords.longitude,
+          b.latitude,
+          b.longitude,
+        ),
+    );
+  }
+
+  return mapped;
 }
 
 export default function LocationSelector({
@@ -60,6 +152,7 @@ export default function LocationSelector({
   currLocation: string;
   onSelect: (location: LocationResult) => void;
 }) {
+  const { coords } = useLocationContext();
   const containerRef = useRef<View>(null);
   const inputRef = useRef<TextInput>(null);
 
@@ -67,6 +160,34 @@ export default function LocationSelector({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<LocationResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [resolvedCountryCode, setResolvedCountryCode] = useState<string | null>(
+    null,
+  );
+  const inJabodetabek =
+    !coords || isInsideJabodetabek(coords.latitude, coords.longitude);
+  const countryCode = inJabodetabek ? "id" : resolvedCountryCode;
+
+  // Resolve the user's ISO country code when outside Jabodetabek to prevent cross-country results
+  useEffect(() => {
+    if (!coords || isInsideJabodetabek(coords.latitude, coords.longitude)) {
+      return;
+    }
+
+    let cancelled = false;
+    Location.reverseGeocodeAsync(coords)
+      .then((places) => {
+        if (cancelled) return;
+        const iso = places[0]?.isoCountryCode ?? null;
+        setResolvedCountryCode(iso ? iso.toLowerCase() : null);
+      })
+      .catch(() => {
+        if (!cancelled) setResolvedCountryCode(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [coords]);
 
   const handleOpen = () => {
     setOpen(true);
@@ -91,7 +212,12 @@ export default function LocationSelector({
 
     const timeout = setTimeout(async () => {
       try {
-        const data = await searchLocations(q, controller.signal);
+        const data = await searchLocations(
+          q,
+          controller.signal,
+          coords,
+          countryCode,
+        );
         setResults(data);
       } catch (e: any) {
         if (e.name !== "AbortError") setResults([]);
@@ -104,7 +230,7 @@ export default function LocationSelector({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [query, open]);
+  }, [query, open, coords, countryCode]);
 
   const handlePick = (item: LocationResult) => {
     onSelect(item);
@@ -218,8 +344,8 @@ export default function LocationSelector({
             ListEmptyComponent={
               query.trim().length >= 2 && !loading ? (
                 <NoResults
-                  title="No location found"
-                  subtitle="Please enter a valid location"
+                  title="No nearby location found"
+                  subtitle={`Only locations in your country within ${MAX_SEARCH_DISTANCE_KM} km of your area can be searched.`}
                 />
               ) : null
             }
