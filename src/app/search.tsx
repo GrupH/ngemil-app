@@ -1,4 +1,5 @@
 import BackButton from "@/components/BackButton";
+import ModalComponent, { type ModalHandle } from "@/components/ModalComponent";
 import NoResults from "@/components/NoResults";
 import PlaceDetailModal from "@/components/PlaceDetailModal";
 import SearchBar from "@/components/SearchBar";
@@ -25,8 +26,16 @@ import { PlaceData, TransitType } from "@/types/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { Bus, History, Sparkles, TrainFront, X } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ArrowUpDown,
+  Bus,
+  Check,
+  History,
+  Sparkles,
+  TrainFront,
+  X,
+} from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -38,6 +47,36 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const RECENT_SEARCHES_KEY = "@ngemil_recent_searches";
+
+type SortOption = "nearest" | "rating" | "transit" | "name";
+
+const SORT_OPTIONS: {
+  value: SortOption;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: "nearest",
+    label: "Nearest",
+    description: "Closest to your current location",
+  },
+  {
+    value: "rating",
+    label: "Highest Rated",
+    description: "Best community ratings first",
+  },
+  {
+    value: "transit",
+    label: "Nearest Transit",
+    description: "Closest to KRL, TJ, MRT, or LRT",
+  },
+  {
+    value: "name",
+    label: "Name (A–Z)",
+    description: "Alphabetical order",
+  },
+];
+
 const DEFAULT_TAGS = [
   "Street Food",
   "Halal",
@@ -64,6 +103,9 @@ export default function SearchPage() {
   const [isSearching, setIsSearching] = useState(false);
   const [selectedTransitType, setSelectedTransitType] =
     useState<TransitType | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>("nearest");
+  const [sortModalVisible, setSortModalVisible] = useState(false);
+  const sortModalRef = useRef<ModalHandle>(null);
 
   // Modal details state
   const [modalVisible, setModalVisible] = useState(false);
@@ -257,38 +299,102 @@ export default function SearchPage() {
     }
   };
 
+  const availableSortOptions = useMemo(
+    () =>
+      inJabodetabek
+        ? SORT_OPTIONS
+        : SORT_OPTIONS.filter((opt) => opt.value !== "transit"),
+    [inJabodetabek],
+  );
+
+  const effectiveSort: SortOption =
+    sortBy === "transit" && !inJabodetabek ? "nearest" : sortBy;
+
+  const activeSortLabel =
+    availableSortOptions.find((opt) => opt.value === effectiveSort)?.label ??
+    "Nearest";
+
   const activeTransitType = inJabodetabek ? selectedTransitType : null;
   const hasQuery = query.trim().length > 0;
   const hasTransitFilter = activeTransitType !== null;
   const showResultsView = hasQuery || hasTransitFilter;
 
   const filteredResults = useMemo(() => {
-    const sourceList = hasQuery ? searchResults : nearbyLocations;
-    if (!activeTransitType) return sourceList;
+    const sourceList: PlaceData[] = hasQuery ? searchResults : nearbyLocations;
 
-    return sourceList
-      .map((place): PlaceData | null => {
-        const matchingStation = getNearestTransitStation(
-          place.latitude,
-          place.longitude,
-          { types: [activeTransitType], maxDistanceM: 1500 },
-        );
-        if (!matchingStation) return null;
-        return {
-          ...place,
-          nearestTransit: matchingStation,
-        };
-      })
-      .filter((p): p is PlaceData => p !== null)
-      .sort(
-        (a, b) =>
-          (a.nearestTransit?.distance_m ?? Infinity) -
-          (b.nearestTransit?.distance_m ?? Infinity),
-      );
-  }, [hasQuery, searchResults, nearbyLocations, activeTransitType]);
+    const filtered = !activeTransitType
+      ? [...sourceList]
+      : sourceList
+          .map((place): PlaceData | null => {
+            const matchingStation = getNearestTransitStation(
+              place.latitude,
+              place.longitude,
+              { types: [activeTransitType], maxDistanceM: 1500 },
+            );
+            if (!matchingStation) return null;
+            return {
+              ...place,
+              nearestTransit: matchingStation,
+            };
+          })
+          .filter((p): p is PlaceData => p !== null);
+
+    filtered.sort((a, b) => {
+      switch (effectiveSort) {
+        case "rating": {
+          const ratingA = a.rating > -1 ? a.rating : -1;
+          const ratingB = b.rating > -1 ? b.rating : -1;
+          return ratingB - ratingA;
+        }
+        case "transit": {
+          const distA = a.nearestTransit?.distance_m ?? Infinity;
+          const distB = b.nearestTransit?.distance_m ?? Infinity;
+          return distA - distB;
+        }
+        case "name":
+          return a.title.localeCompare(b.title);
+        case "nearest":
+        default: {
+          if (!coords) return 0;
+          const distA =
+            a.latitude !== 0 || a.longitude !== 0
+              ? calculateDistanceKm(
+                  coords.latitude,
+                  coords.longitude,
+                  a.latitude,
+                  a.longitude,
+                )
+              : Infinity;
+          const distB =
+            b.latitude !== 0 || b.longitude !== 0
+              ? calculateDistanceKm(
+                  coords.latitude,
+                  coords.longitude,
+                  b.latitude,
+                  b.longitude,
+                )
+              : Infinity;
+          return distA - distB;
+        }
+      }
+    });
+
+    return filtered;
+  }, [
+    hasQuery,
+    searchResults,
+    nearbyLocations,
+    activeTransitType,
+    effectiveSort,
+    coords,
+  ]);
 
   const toggleTransitFilter = (type: TransitType) => {
-    setSelectedTransitType((prev) => (prev === type ? null : type));
+    setSelectedTransitType((prev) => {
+      const next = prev === type ? null : type;
+      setSortBy(next ? "transit" : "nearest");
+      return next;
+    });
   };
 
   return (
@@ -441,11 +547,42 @@ export default function SearchPage() {
               </View>
             ) : filteredResults.length > 0 ? (
               <View style={styles.resultsSection}>
-                <Text style={styles.sectionTitle}>
-                  {activeTransitType && !hasQuery
-                    ? `NEAR ${activeTransitType} (${filteredResults.length})`
-                    : `SPOTS FOUND (${filteredResults.length})`}
-                </Text>
+                <View style={styles.resultsHeaderRow}>
+                  <Text style={styles.sectionTitle}>
+                    {activeTransitType && !hasQuery
+                      ? `NEAR ${activeTransitType} (${filteredResults.length})`
+                      : `SPOTS FOUND (${filteredResults.length})`}
+                  </Text>
+
+                  <Pressable
+                    onPress={() => setSortModalVisible(true)}
+                    style={({ pressed }) => [
+                      styles.sortButton,
+                      effectiveSort !== "nearest" && styles.sortButtonActive,
+                      pressed && styles.sortButtonPressed,
+                    ]}
+                    hitSlop={6}
+                  >
+                    <ArrowUpDown
+                      size={13}
+                      color={
+                        effectiveSort !== "nearest"
+                          ? "#FFFFFF"
+                          : colours.accent_1
+                      }
+                      strokeWidth={2.4}
+                    />
+                    <Text
+                      style={[
+                        styles.sortButtonText,
+                        effectiveSort !== "nearest" &&
+                          styles.sortButtonTextActive,
+                      ]}
+                    >
+                      {activeSortLabel}
+                    </Text>
+                  </Pressable>
+                </View>
 
                 <View style={styles.cardsList}>
                   {filteredResults.map((place) => (
@@ -468,7 +605,9 @@ export default function SearchPage() {
                   subtitle={
                     activeTransitType
                       ? "Try removing the transit filter or exploring another area on the map."
-                      : `Showing spots within ${MAX_SEARCH_DISTANCE_KM} km of your location. Try another snack, spot, or tag.`
+                      : filteredOutFarCount > 0
+                        ? `Matching spots were outside your ${MAX_SEARCH_DISTANCE_KM} km search range.`
+                        : `Showing spots within ${MAX_SEARCH_DISTANCE_KM} km of your location. Try another snack, spot, or tag.`
                   }
                 />
 
@@ -494,6 +633,57 @@ export default function SearchPage() {
           </View>
         )}
       </ScrollView>
+
+      {/* Sort Options Modal */}
+      <ModalComponent
+        ref={sortModalRef}
+        visible={sortModalVisible}
+        onClose={() => setSortModalVisible(false)}
+      >
+        <View style={styles.sortSheetContent}>
+          <Text style={styles.sortSheetTitle}>Sort results</Text>
+          <View style={styles.sortOptionsList}>
+            {availableSortOptions.map((option) => {
+              const selected = effectiveSort === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => {
+                    setSortBy(option.value);
+                    sortModalRef.current?.close();
+                  }}
+                  style={({ pressed }) => [
+                    styles.sortOptionRow,
+                    selected && styles.sortOptionRowSelected,
+                    pressed && styles.sortOptionRowPressed,
+                  ]}
+                >
+                  <View style={styles.sortOptionTextWrap}>
+                    <Text
+                      style={[
+                        styles.sortOptionLabel,
+                        selected && styles.sortOptionLabelSelected,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                    <Text style={styles.sortOptionDescription}>
+                      {option.description}
+                    </Text>
+                  </View>
+                  {selected && (
+                    <Check
+                      color={colours.accent_1}
+                      size={18}
+                      strokeWidth={2.8}
+                    />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </ModalComponent>
 
       {/* Place Detail Modal */}
       <PlaceDetailModal
@@ -650,6 +840,85 @@ const styles = StyleSheet.create({
   },
   resultsSection: {
     gap: 14,
+  },
+  resultsHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  sortButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colours.secondary_bg,
+    borderWidth: 1.5,
+    borderColor: colours.border_1,
+  },
+  sortButtonActive: {
+    backgroundColor: colours.accent_1,
+    borderColor: colours.accent_1,
+  },
+  sortButtonPressed: {
+    opacity: 0.85,
+  },
+  sortButtonText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colours.text_primary,
+  },
+  sortButtonTextActive: {
+    color: "#FFFFFF",
+  },
+  sortSheetContent: {
+    paddingTop: 4,
+    paddingBottom: 8,
+    gap: 14,
+  },
+  sortSheetTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: colours.text_primary,
+  },
+  sortOptionsList: {
+    gap: 8,
+  },
+  sortOptionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colours.border_1,
+    backgroundColor: colours.primary_bg,
+  },
+  sortOptionRowSelected: {
+    borderColor: colours.accent_1,
+    backgroundColor: "#F2F4FE",
+  },
+  sortOptionRowPressed: {
+    opacity: 0.8,
+  },
+  sortOptionTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  sortOptionLabel: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colours.text_primary,
+  },
+  sortOptionLabelSelected: {
+    color: colours.accent_1,
+  },
+  sortOptionDescription: {
+    fontSize: 12,
+    color: colours.text_secondary,
   },
   cardsList: {
     gap: 12,
