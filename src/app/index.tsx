@@ -5,23 +5,29 @@ import NoResults from "@/components/NoResults";
 import PlaceDetailModal from "@/components/PlaceDetailModal";
 import ProfileButton from "@/components/ProfileButton";
 import SearchBar from "@/components/SearchBar";
+import SortBar from "@/components/SortBar";
 import HomeSkeleton from "@/components/Skeleton/HomeSkeleton";
 import SpotOfTheDayCard from "@/components/SpotOfTheDayCard";
 import { useLocationContext } from "@/context/LocationContext";
 import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
 import { useTheme } from "@/context/ThemeContext";
-import { getLocationById } from "@/lib/locations";
+import {
+  getLocationById,
+  LocationSortOption,
+  sortLocations,
+} from "@/lib/locations";
+import { isInsideJabodetabek } from "@/lib/transit";
 import { PlaceData } from "@/types/types";
 import Mapbox from "@rnmapbox/maps";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -32,9 +38,12 @@ const App = () => {
   const [modalVisible, setModalVisible] = useState<boolean>(false);
   const [selectedPlace, setSelectedPlace] = useState<PlaceData | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [nearbySort, setNearbySort] = useState<LocationSortOption>("nearest");
   const router = useRouter();
   const { name: locationName, coords } = useLocationContext();
   const queryClient = useQueryClient();
+  const inJabodetabek =
+    coords !== null && isInsideJabodetabek(coords.latitude, coords.longitude);
 
   const handleOpenPlace = async (place: PlaceData) => {
     setSelectedPlace(place);
@@ -81,6 +90,13 @@ const App = () => {
   const { nearbyLocations, isLoading } = useNearbyLocationContext();
 
   const spotOfTheDay = nearbyLocations[0];
+  const effectiveNearbySort: LocationSortOption =
+    !inJabodetabek && nearbySort === "nearest_transit" ? "nearest" : nearbySort;
+
+  const sortedNearbyLocations = useMemo(
+    () => sortLocations(nearbyLocations, effectiveNearbySort),
+    [nearbyLocations, effectiveNearbySort],
+  );
 
   if (isLoading && !coords) return <HomeSkeleton fullPage={true} />;
 
@@ -149,9 +165,16 @@ const App = () => {
               <Text style={[styles.sectionTitle, { color: colours.heading }]}>
                 NEARBY
               </Text>
-              {nearbyLocations && nearbyLocations.length > 0 ? (
+              {sortedNearbyLocations.length > 0 && (
+                <SortBar
+                  value={effectiveNearbySort}
+                  onChange={setNearbySort}
+                  showTransitSort={inJabodetabek}
+                />
+              )}
+              {sortedNearbyLocations && sortedNearbyLocations.length > 0 ? (
                 <View style={styles.gridContainer}>
-                  {nearbyLocations.map((spot: PlaceData) => (
+                  {sortedNearbyLocations.map((spot: PlaceData) => (
                     <View key={spot.id} style={styles.gridColumn}>
                       <NearbySpotCard
                         imageUrl={spot.imageUrl}

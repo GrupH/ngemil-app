@@ -144,6 +144,55 @@ export function parseCoordinates(
   return null;
 }
 
+export type LocationSortOption =
+  | "nearest"
+  | "highest_rated"
+  | "name_asc"
+  | "nearest_transit";
+
+export function parseDistanceKm(distance?: string): number {
+  if (!distance || distance === "N/A" || distance === "err") return Infinity;
+  const match = distance.match(/([\d.]+)\s*(km|m)?/i);
+  if (!match) return Infinity;
+  const value = parseFloat(match[1]);
+  if (isNaN(value)) return Infinity;
+  const unit = match[2]?.toLowerCase();
+  return unit === "m" ? value / 1000 : value;
+}
+
+export function sortLocations(
+  locations: PlaceData[],
+  sortBy: LocationSortOption,
+): PlaceData[] {
+  const list = [...locations];
+
+  switch (sortBy) {
+    case "nearest":
+      return list.sort((a, b) => {
+        const diff = parseDistanceKm(a.distance) - parseDistanceKm(b.distance);
+        return diff !== 0 ? diff : a.title.localeCompare(b.title);
+      });
+    case "highest_rated":
+      return list.sort((a, b) => {
+        const ratingA = a.rating > -1 ? a.rating : -Infinity;
+        const ratingB = b.rating > -1 ? b.rating : -Infinity;
+        if (ratingB !== ratingA) return ratingB - ratingA;
+        return parseDistanceKm(a.distance) - parseDistanceKm(b.distance);
+      });
+    case "name_asc":
+      return list.sort((a, b) => a.title.localeCompare(b.title));
+    case "nearest_transit":
+      return list.sort((a, b) => {
+        const distA = a.nearestTransit?.distance_m ?? Infinity;
+        const distB = b.nearestTransit?.distance_m ?? Infinity;
+        if (distA !== distB) return distA - distB;
+        return parseDistanceKm(a.distance) - parseDistanceKm(b.distance);
+      });
+    default:
+      return list;
+  }
+}
+
 export function calculateDistanceKm(
   lat1: number,
   lon1: number,

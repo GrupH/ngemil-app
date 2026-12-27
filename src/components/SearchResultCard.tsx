@@ -2,7 +2,7 @@ import ImagePlaceholder from "@/components/ImagePlaceholder";
 import LocationPin from "@/components/LocationPin";
 import Tag from "@/components/Tag";
 import TransitBadge from "@/components/TransitBadge";
-import { colours } from "@/constants/style";
+import { useTheme } from "@/context/ThemeContext";
 import { PlaceData } from "@/types/types";
 import { Star } from "lucide-react-native";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
@@ -13,13 +13,29 @@ type SearchResultCardProps = {
 };
 
 export default function SearchResultCard({ place, onPress }: SearchResultCardProps) {
+  const { colours } = useTheme();
+
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`Open details for ${place.title}`}
+      style={({ pressed }) => [
+        styles.card,
+        {
+          backgroundColor: colours.secondary_bg,
+          borderColor: colours.border_1,
+        },
+        pressed && styles.cardPressed,
+      ]}
     >
       {/* Image Thumbnail */}
-      <View style={styles.imageWrapper}>
+      <View
+        style={[
+          styles.imageWrapper,
+          { backgroundColor: colours.primary_bg },
+        ]}
+      >
         {place.imageUrl ? (
           <Image source={{ uri: place.imageUrl }} style={styles.image} />
         ) : (
@@ -29,7 +45,10 @@ export default function SearchResultCard({ place, onPress }: SearchResultCardPro
 
       {/* Content Details */}
       <View style={styles.content}>
-        <Text style={styles.title} numberOfLines={1}>
+        <Text
+          style={[styles.title, { color: colours.text_primary }]}
+          numberOfLines={1}
+        >
           {place.title}
         </Text>
 
@@ -37,19 +56,31 @@ export default function SearchResultCard({ place, onPress }: SearchResultCardPro
         <View style={styles.statsRow}>
           {place.rating > -1 && (
             <View style={styles.statItem}>
-              <Star color="#949FF1" fill="#949FF1" size={13} />
-              <Text style={styles.statTextBold}>{place.rating.toFixed(1)}</Text>
+              <Star color={colours.accent_1} fill={colours.accent_1} size={13} />
+              <Text
+                style={[styles.statTextBold, { color: colours.text_primary }]}
+              >
+                {place.rating.toFixed(1)}
+              </Text>
             </View>
           )}
 
           {place.rating > -1 && place.distance && place.distance !== "N/A" && (
-            <Text style={styles.bullet}>•</Text>
+            <Text style={[styles.bullet, { color: colours.heading }]}>•</Text>
           )}
 
           {place.distance && place.distance !== "N/A" && (
             <View style={styles.statItem}>
-              <LocationPin size={12} color="#949FF1" holeColor="#FFFFFF" />
-              <Text style={styles.statTextMuted}>{place.distance}</Text>
+              <LocationPin
+                size={12}
+                color={colours.accent_1}
+                holeColor={colours.secondary_bg}
+              />
+              <Text
+                style={[styles.statTextMuted, { color: colours.text_secondary }]}
+              >
+                {place.distance}
+              </Text>
             </View>
           )}
         </View>
@@ -69,7 +100,10 @@ export default function SearchResultCard({ place, onPress }: SearchResultCardPro
         )}
 
         {/* Address or Description */}
-        <Text style={styles.snippet} numberOfLines={1}>
+        <Text
+          style={[styles.snippet, { color: colours.text_secondary }]}
+          numberOfLines={1}
+        >
           {place.address || place.description || "Snacks & hangout spot"}
         </Text>
       </View>
@@ -79,9 +113,7 @@ export default function SearchResultCard({ place, onPress }: SearchResultCardPro
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colours.secondary_bg,
     borderRadius: 14,
-    borderColor: colours.border_1,
     borderWidth: 1.5,
     padding: 12,
     flexDirection: "row",
@@ -94,15 +126,13 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   cardPressed: {
-    opacity: 0.92,
-    backgroundColor: "#F7F8FE",
+    opacity: 0.85,
   },
   imageWrapper: {
     width: 84,
     height: 84,
     borderRadius: 10,
     overflow: "hidden",
-    backgroundColor: colours.primary_bg,
   },
   image: {
     width: "100%",
@@ -116,7 +146,6 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 15,
     fontWeight: "800",
-    color: colours.text_primary,
   },
   statsRow: {
     flexDirection: "row",
@@ -131,16 +160,13 @@ const styles = StyleSheet.create({
   statTextBold: {
     fontSize: 12,
     fontWeight: "700",
-    color: colours.text_primary,
   },
   statTextMuted: {
     fontSize: 12,
     fontWeight: "500",
-    color: colours.text_secondary,
   },
   bullet: {
     fontSize: 12,
-    color: colours.heading,
     marginHorizontal: 2,
   },
   tagsRow: {
@@ -150,7 +176,6 @@ const styles = StyleSheet.create({
   },
   snippet: {
     fontSize: 11,
-    color: colours.text_secondary,
     lineHeight: 15,
   },
 });
