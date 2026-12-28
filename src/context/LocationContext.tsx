@@ -1,4 +1,9 @@
-import { PlaceInfo, reverseGeocode, useLocation } from "@/hooks/useLocation";
+import {
+  LocationOffReason,
+  PlaceInfo,
+  reverseGeocode,
+  useLocation,
+} from "@/hooks/useLocation";
 import { CoordsType } from "@/types/types";
 import { createContext, useContext, useState } from "react";
 
@@ -7,6 +12,9 @@ interface LocationContextType {
   name: string;
   fullName: string;
   isLoading: boolean;
+  locationError: string | null;
+  locationOffReason: LocationOffReason;
+  retryLocation: () => void;
   selectCoords: (coords: CoordsType) => void;
   followUser: () => void;
   isManual: boolean;
@@ -18,6 +26,9 @@ const LocationContext = createContext<LocationContextType>({
   fullName: "Active Location",
   isManual: false,
   isLoading: true,
+  locationError: null,
+  locationOffReason: null,
+  retryLocation: () => {},
   selectCoords: () => {},
   followUser: () => {},
 });
@@ -30,14 +41,15 @@ function LocationProvider({ children }: { children: React.ReactNode }) {
   const {
     coords: gps,
     loading,
+    error: gpsError,
+    locationOffReason: gpsOffReason,
+    retry: retryLocation,
     fullName: gpsFullName,
     name: gpsName,
   } = useLocation(!isManual);
 
   const selectCoords = async (coords: CoordsType) => {
     setManual(true);
-
-    setManualCoords(coords);
     setManualCoords(coords);
     setManualInfo(null);
 
@@ -58,6 +70,8 @@ function LocationProvider({ children }: { children: React.ReactNode }) {
     ? (manualInfo?.fullName ?? "Selected Location")
     : gpsFullName;
   const isLoading = isManual ? manualInfo === null : loading;
+  const locationError = isManual ? null : gpsError;
+  const locationOffReason = isManual ? null : gpsOffReason;
 
   return (
     <LocationContext.Provider
@@ -66,6 +80,9 @@ function LocationProvider({ children }: { children: React.ReactNode }) {
         name,
         fullName,
         isLoading,
+        locationError,
+        locationOffReason,
+        retryLocation,
         selectCoords,
         followUser,
         isManual,

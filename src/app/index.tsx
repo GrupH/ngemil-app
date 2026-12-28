@@ -1,3 +1,4 @@
+import LocationOffBanner from "@/components/LocationOffBanner";
 import LocationPill from "@/components/LocationPill";
 import MapPreview from "@/components/MapPreview";
 import NearbySpotCard from "@/components/NearbySpotCard";
@@ -40,7 +41,14 @@ const App = () => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [nearbySort, setNearbySort] = useState<LocationSortOption>("nearest");
   const router = useRouter();
-  const { name: locationName, coords } = useLocationContext();
+  const {
+    name: locationName,
+    coords,
+    isLoading: locationLoading,
+    locationOffReason,
+    retryLocation,
+    isManual,
+  } = useLocationContext();
   const queryClient = useQueryClient();
   const inJabodetabek =
     coords !== null && isInsideJabodetabek(coords.latitude, coords.longitude);
@@ -98,7 +106,10 @@ const App = () => {
     [nearbyLocations, effectiveNearbySort],
   );
 
-  if (isLoading && !coords) return <HomeSkeleton fullPage={true} />;
+  const showLocationOff =
+    !isManual && !coords && !locationLoading && locationOffReason !== null;
+
+  if (locationLoading && !coords) return <HomeSkeleton fullPage={true} />;
 
   return (
     <SafeAreaView
@@ -137,7 +148,13 @@ const App = () => {
           />
         </View>
 
-        {isLoading ? (
+        {showLocationOff ? (
+          <LocationOffBanner
+            reason={locationOffReason!}
+            onChooseLocation={() => router.push("/map")}
+            onRetry={retryLocation}
+          />
+        ) : isLoading ? (
           <HomeSkeleton fullPage={false} />
         ) : (
           <>

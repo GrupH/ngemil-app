@@ -1,4 +1,4 @@
-import { PlaceData } from "@/types/types";
+import { NearbyLocations, PlaceData } from "@/types/types";
 import { supabase } from "./supabase";
 import { getNearestTransitStation } from "./transit";
 
@@ -43,6 +43,53 @@ export async function getNearbyLocations(
   radius_m: number,
 ) {
   return supabase.rpc("locations_nearby", { lat, lng, radius_m });
+}
+
+function normalizeLocationName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, "")
+    .replace(/\s+/g, " ");
+}
+
+export async function findDuplicateLocations(
+  name: string,
+  lat: number,
+  lng: number,
+  radiusM: number = 100,
+): Promise<{ matches: NearbyLocations[]; error: any }> {
+  const normalizedTarget = normalizeLocationName(name);
+  if (!normalizedTarget || !lat || !lng) {
+    return { matches: [], error: null };
+  }
+
+  try {
+    const { data, error } = await getNearbyLocations(lat, lng, radiusM);
+    if (error) return { matches: [], error };
+
+    const matches = ((data ?? []) as NearbyLocations[]).filter((loc) => {
+      const normalizedExisting = normalizeLocationName(loc.name ?? "");
+      if (!normalizedExisting) return false;
+
+      if (normalizedExisting === normalizedTarget) return true;
+
+      if (
+        normalizedTarget.length >= 4 &&
+        normalizedExisting.length >= 4 &&
+        (normalizedExisting.includes(normalizedTarget) ||
+          normalizedTarget.includes(normalizedExisting))
+      ) {
+        return true;
+      }
+
+      return false;
+    });
+
+    return { matches, error: null };
+  } catch (err) {
+    return { matches: [], error: err };
+  }
 }
 
 export async function submitLocation(
