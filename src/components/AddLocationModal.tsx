@@ -449,7 +449,12 @@ export default function AddLocationModal({
                 ]}
               >
                 {duplicateMatches.some(
-                  (m) => m.distance_m != null && m.distance_m <= 5,
+                  (m) =>
+                    (m.distance_m != null && m.distance_m <= 5) ||
+                    (Number(m.latitude).toFixed(5) ===
+                      newLocationDetails.latitude.toFixed(5) &&
+                      Number(m.longitude).toFixed(5) ===
+                        newLocationDetails.longitude.toFixed(5)),
                 )
                   ? "Spot already at this location"
                   : "Possible duplicate nearby"}
@@ -462,7 +467,12 @@ export default function AddLocationModal({
               ]}
             >
               {duplicateMatches.some(
-                (m) => m.distance_m != null && m.distance_m <= 5,
+                (m) =>
+                  (m.distance_m != null && m.distance_m <= 5) ||
+                  (Number(m.latitude).toFixed(5) ===
+                    newLocationDetails.latitude.toFixed(5) &&
+                    Number(m.longitude).toFixed(5) ===
+                      newLocationDetails.longitude.toFixed(5)),
               )
                 ? "Another spot is already pinned at this exact location:"
                 : "A similar spot already exists within 100 m:"}
