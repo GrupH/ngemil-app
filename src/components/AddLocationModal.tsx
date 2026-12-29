@@ -448,7 +448,11 @@ export default function AddLocationModal({
                   { color: colours.isDark ? "#FBE3B8" : "#6B3E00" },
                 ]}
               >
-                Possible duplicate nearby
+                {duplicateMatches.some(
+                  (m) => m.distance_m != null && m.distance_m <= 5,
+                )
+                  ? "Spot already at this location"
+                  : "Possible duplicate nearby"}
               </Text>
             </View>
             <Text
@@ -457,7 +461,11 @@ export default function AddLocationModal({
                 { color: colours.isDark ? "#F2D5A3" : "#7A4C0E" },
               ]}
             >
-              A similar spot already exists within 100 m:
+              {duplicateMatches.some(
+                (m) => m.distance_m != null && m.distance_m <= 5,
+              )
+                ? "Another spot is already pinned at this exact location:"
+                : "A similar spot already exists within 100 m:"}
             </Text>
             {duplicateMatches.slice(0, 2).map((match) => (
               <Text
