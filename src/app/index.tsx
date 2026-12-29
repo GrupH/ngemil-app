@@ -1,3 +1,4 @@
+import LocationOffBanner from "@/components/LocationOffBanner";
 import LocationPill from "@/components/LocationPill";
 import MapPreview from "@/components/MapPreview";
 import NearbySpotCard from "@/components/NearbySpotCard";
@@ -6,16 +7,22 @@ import PlaceDetailModal from "@/components/PlaceDetailModal";
 import ProfileButton from "@/components/ProfileButton";
 import SearchBar from "@/components/SearchBar";
 import HomeSkeleton from "@/components/Skeleton/HomeSkeleton";
+import SortBar from "@/components/SortBar";
 import SpotOfTheDayCard from "@/components/SpotOfTheDayCard";
 import { useLocationContext } from "@/context/LocationContext";
 import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
 import { useTheme } from "@/context/ThemeContext";
-import { getLocationById } from "@/lib/locations";
+import {
+  getLocationById,
+  LocationSortOption,
+  sortLocations,
+} from "@/lib/locations";
+import { isInsideJabodetabek } from "@/lib/transit";
 import { PlaceData } from "@/types/types";
 import Mapbox from "@rnmapbox/maps";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   RefreshControl,
   ScrollView,
@@ -32,9 +39,19 @@ const App = () => {
   const [modalVisible, setModalVisible] = useState<boolean>(false);
   const [selectedPlace, setSelectedPlace] = useState<PlaceData | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [nearbySort, setNearbySort] = useState<LocationSortOption>("nearest");
   const router = useRouter();
-  const { name: locationName, coords } = useLocationContext();
+  const {
+    name: locationName,
+    coords,
+    isLoading: locationLoading,
+    locationOffReason,
+    retryLocation,
+    isManual,
+  } = useLocationContext();
   const queryClient = useQueryClient();
+  const inJabodetabek =
+    coords !== null && isInsideJabodetabek(coords.latitude, coords.longitude);
 
   const handleOpenPlace = async (place: PlaceData) => {
     setSelectedPlace(place);
@@ -64,6 +81,8 @@ const App = () => {
   const onRefresh = async () => {
     setRefreshing(true);
 
+    retryLocation();
+
     const latKey = coords ? Math.round(coords.latitude * 200) / 200 : null;
     const lngKey = coords ? Math.round(coords.longitude * 200) / 200 : null;
 
@@ -81,8 +100,18 @@ const App = () => {
   const { nearbyLocations, isLoading } = useNearbyLocationContext();
 
   const spotOfTheDay = nearbyLocations[0];
+  const effectiveNearbySort: LocationSortOption =
+    !inJabodetabek && nearbySort === "nearest_transit" ? "nearest" : nearbySort;
 
-  if (isLoading && !coords) return <HomeSkeleton fullPage={true} />;
+  const sortedNearbyLocations = useMemo(
+    () => sortLocations(nearbyLocations, effectiveNearbySort),
+    [nearbyLocations, effectiveNearbySort],
+  );
+
+  const showLocationOff =
+    !isManual && !coords && !locationLoading && locationOffReason !== null;
+
+  if (locationLoading && !coords) return <HomeSkeleton fullPage={true} />;
 
   return (
     <SafeAreaView
@@ -121,7 +150,13 @@ const App = () => {
           />
         </View>
 
-        {isLoading ? (
+        {showLocationOff ? (
+          <LocationOffBanner
+            reason={locationOffReason!}
+            onChooseLocation={() => router.push("/map")}
+            onRetry={retryLocation}
+          />
+        ) : isLoading ? (
           <HomeSkeleton fullPage={false} />
         ) : (
           <>
@@ -149,9 +184,16 @@ const App = () => {
               <Text style={[styles.sectionTitle, { color: colours.heading }]}>
                 NEARBY
               </Text>
-              {nearbyLocations && nearbyLocations.length > 0 ? (
+              {sortedNearbyLocations.length > 0 && (
+                <SortBar
+                  value={effectiveNearbySort}
+                  onChange={setNearbySort}
+                  showTransitSort={inJabodetabek}
+                />
+              )}
+              {sortedNearbyLocations && sortedNearbyLocations.length > 0 ? (
                 <View style={styles.gridContainer}>
-                  {nearbyLocations.map((spot: PlaceData) => (
+                  {sortedNearbyLocations.map((spot: PlaceData) => (
                     <View key={spot.id} style={styles.gridColumn}>
                       <NearbySpotCard
                         imageUrl={spot.imageUrl}

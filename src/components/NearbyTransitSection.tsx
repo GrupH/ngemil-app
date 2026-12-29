@@ -138,8 +138,8 @@ export default function NearbyTransitSection({
           ]}
         >
           <Text style={[styles.emptyText, { color: colours.text_secondary }]}>
-            No KRL, TJ, MRT, or LRT stations found within{" "}
-            {(maxDistanceM / 1000).toFixed(0)} km.
+            No public stations found within {(maxDistanceM / 1000).toFixed(0)}{" "}
+            km.
           </Text>
         </View>
       ) : (

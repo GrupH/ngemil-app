@@ -4,10 +4,14 @@ import Chip from "@/components/Map/Chip";
 import LocationSelector, {
   LocationResult,
 } from "@/components/Map/LocationSelector";
+import ModalComponent from "@/components/ModalComponent";
+import PlaceDetailModal from "@/components/PlaceDetailModal";
+import SearchResultCard from "@/components/SearchResultCard";
 import { useLocationContext } from "@/context/LocationContext";
 import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/hooks/auth";
+import { calculateDistanceKm, getLocationById } from "@/lib/locations";
 import {
   estimateWalkMinutes,
   formatDistanceM,
@@ -16,8 +20,12 @@ import {
   TRANSIT_META,
   TRANSIT_TYPES,
 } from "@/lib/transit";
-import { calculateDistanceKm } from "@/lib/locations";
-import { CoordsType, TransitStation, TransitType } from "@/types/types";
+import {
+  CoordsType,
+  PlaceData,
+  TransitStation,
+  TransitType,
+} from "@/types/types";
 import Mapbox from "@rnmapbox/maps";
 import { useRouter } from "expo-router";
 import {
@@ -64,6 +72,9 @@ export default function MapPage() {
   const [selectedStation, setSelectedStation] = useState<TransitStation | null>(
     null,
   );
+  const [selectedGroup, setSelectedGroup] = useState<PlaceData[] | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<PlaceData | null>(null);
+  const [placeModalVisible, setPlaceModalVisible] = useState(false);
   const [isMapInJabodetabek, setIsMapInJabodetabek] = useState<boolean>(
     () =>
       coords === null || isInsideJabodetabek(coords.latitude, coords.longitude),
@@ -110,10 +121,15 @@ export default function MapPage() {
   }
 
   function handleChangeLocation(location: LocationResult) {
-    return {
+    selectCoords({
       latitude: location.latitude,
       longitude: location.longitude,
-    };
+    });
+    cameraRef.current?.setCamera({
+      centerCoordinate: [location.longitude, location.latitude],
+      zoomLevel: 15,
+      animationDuration: 450,
+    });
   }
 
   async function handleClusterPress(e: any) {
@@ -149,6 +165,59 @@ export default function MapPage() {
     }),
     [nearbyLocations],
   );
+
+  // Group spots sharing the exact same (or ~1m) coordinates so markers don't stack
+  const groupedLocations = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; latitude: number; longitude: number; spots: PlaceData[] }
+    >();
+
+    for (const loc of nearbyLocations) {
+      if (!loc.id) continue;
+      const key = `${loc.latitude.toFixed(5)},${loc.longitude.toFixed(5)}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.spots.push(loc);
+      } else {
+        map.set(key, {
+          key,
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          spots: [loc],
+        });
+      }
+    }
+
+    return Array.from(map.values());
+  }, [nearbyLocations]);
+
+  async function handleOpenPlace(place: PlaceData) {
+    setSelectedGroup(null);
+    setSelectedStation(null);
+    setSelectedPlace(place);
+    setPlaceModalVisible(true);
+
+    const { data, error } = await getLocationById(place.id);
+    if (!error && data) {
+      const images = data.location_images ?? [];
+      const photos = images.map((i: any) => i.storage_path);
+      const reviews = (data.location_ratings ?? []).map((r: any) => ({
+        id: r.id,
+        user_id: r.user_id,
+        username: r.profiles.username,
+        rating: r.rating,
+        comment: r.comment,
+        avatar: r.profiles.avatar_url,
+      }));
+
+      setSelectedPlace({
+        ...place,
+        photos,
+        reviews,
+      });
+    }
+  }
 
   const transitGeoJSON = useMemo<GeoJSON.FeatureCollection>(
     () => getTransitStationsGeoJSON(selectedTransitTypes),
@@ -255,7 +324,7 @@ export default function MapPage() {
                     { color: showTransit ? "#FFFFFF" : colours.text_primary },
                   ]}
                 >
-                  Transit
+                  Transport
                 </Text>
               </Pressable>
 
@@ -321,117 +390,119 @@ export default function MapPage() {
               </Pressable>
             </View>
           )}
-          {!isPickingLocation && activeRegionInJabodetabek && selectedStation && (
-            <View
-              style={[
-                styles.stationCard,
-                {
-                  backgroundColor: colours.card_bg,
-                  borderColor: colours.border_1,
-                },
-              ]}
-            >
-              <View style={styles.stationCardHeader}>
-                <View
-                  style={[
-                    styles.stationTypeBadge,
-                    {
-                      backgroundColor: colours.isDark
-                        ? TRANSIT_META[selectedStation.type].bgDark
-                        : TRANSIT_META[selectedStation.type].bgLight,
-                    },
-                  ]}
-                >
-                  {selectedStation.type === "TJ" ? (
-                    <Bus
-                      color={TRANSIT_META[selectedStation.type].color}
-                      size={13}
-                      strokeWidth={2.4}
-                    />
-                  ) : (
-                    <TrainFront
-                      color={TRANSIT_META[selectedStation.type].color}
-                      size={13}
-                      strokeWidth={2.4}
-                    />
-                  )}
-                  <Text
+          {!isPickingLocation &&
+            activeRegionInJabodetabek &&
+            selectedStation && (
+              <View
+                style={[
+                  styles.stationCard,
+                  {
+                    backgroundColor: colours.card_bg,
+                    borderColor: colours.border_1,
+                  },
+                ]}
+              >
+                <View style={styles.stationCardHeader}>
+                  <View
                     style={[
-                      styles.stationTypeText,
-                      { color: TRANSIT_META[selectedStation.type].color },
+                      styles.stationTypeBadge,
+                      {
+                        backgroundColor: colours.isDark
+                          ? TRANSIT_META[selectedStation.type].bgDark
+                          : TRANSIT_META[selectedStation.type].bgLight,
+                      },
                     ]}
                   >
-                    {TRANSIT_META[selectedStation.type].label}
-                  </Text>
-                </View>
-
-                <Pressable
-                  onPress={() => setSelectedStation(null)}
-                  hitSlop={8}
-                >
-                  <X color={colours.text_secondary} size={18} />
-                </Pressable>
-              </View>
-
-              <Text
-                style={[
-                  styles.stationCardTitle,
-                  { color: colours.text_primary },
-                ]}
-              >
-                {selectedStation.name}
-              </Text>
-              <Text
-                style={[
-                  styles.stationCardSubtitle,
-                  { color: colours.text_secondary },
-                ]}
-              >
-                {selectedStation.line}
-              </Text>
-
-              <View style={styles.stationCardFooter}>
-                {selectedStationDistanceM !== null && (
-                  <View style={styles.stationDistRow}>
-                    <Footprints color={colours.text_secondary} size={13} />
+                    {selectedStation.type === "TJ" ? (
+                      <Bus
+                        color={TRANSIT_META[selectedStation.type].color}
+                        size={13}
+                        strokeWidth={2.4}
+                      />
+                    ) : (
+                      <TrainFront
+                        color={TRANSIT_META[selectedStation.type].color}
+                        size={13}
+                        strokeWidth={2.4}
+                      />
+                    )}
                     <Text
                       style={[
-                        styles.stationDistText,
-                        { color: colours.text_primary },
+                        styles.stationTypeText,
+                        { color: TRANSIT_META[selectedStation.type].color },
                       ]}
                     >
-                      {formatDistanceM(selectedStationDistanceM)} ·{" "}
-                      {estimateWalkMinutes(selectedStationDistanceM)} min walk
+                      {TRANSIT_META[selectedStation.type].label}
                     </Text>
                   </View>
-                )}
 
-                <Pressable
-                  onPress={() => {
-                    selectCoords({
-                      latitude: selectedStation.latitude,
-                      longitude: selectedStation.longitude,
-                    });
-                    cameraRef.current?.setCamera({
-                      centerCoordinate: [
-                        selectedStation.longitude,
-                        selectedStation.latitude,
-                      ],
-                      zoomLevel: 15,
-                      animationDuration: 450,
-                    });
-                    setSelectedStation(null);
-                  }}
+                  <Pressable
+                    onPress={() => setSelectedStation(null)}
+                    hitSlop={8}
+                  >
+                    <X color={colours.text_secondary} size={18} />
+                  </Pressable>
+                </View>
+
+                <Text
                   style={[
-                    styles.exploreAreaButton,
-                    { backgroundColor: colours.accent_1 },
+                    styles.stationCardTitle,
+                    { color: colours.text_primary },
                   ]}
                 >
-                  <Text style={styles.exploreAreaText}>Explore nearby</Text>
-                </Pressable>
+                  {selectedStation.name}
+                </Text>
+                <Text
+                  style={[
+                    styles.stationCardSubtitle,
+                    { color: colours.text_secondary },
+                  ]}
+                >
+                  {selectedStation.line}
+                </Text>
+
+                <View style={styles.stationCardFooter}>
+                  {selectedStationDistanceM !== null && (
+                    <View style={styles.stationDistRow}>
+                      <Footprints color={colours.text_secondary} size={13} />
+                      <Text
+                        style={[
+                          styles.stationDistText,
+                          { color: colours.text_primary },
+                        ]}
+                      >
+                        {formatDistanceM(selectedStationDistanceM)} ·{" "}
+                        {estimateWalkMinutes(selectedStationDistanceM)} min walk
+                      </Text>
+                    </View>
+                  )}
+
+                  <Pressable
+                    onPress={() => {
+                      selectCoords({
+                        latitude: selectedStation.latitude,
+                        longitude: selectedStation.longitude,
+                      });
+                      cameraRef.current?.setCamera({
+                        centerCoordinate: [
+                          selectedStation.longitude,
+                          selectedStation.latitude,
+                        ],
+                        zoomLevel: 15,
+                        animationDuration: 450,
+                      });
+                      setSelectedStation(null);
+                    }}
+                    style={[
+                      styles.exploreAreaButton,
+                      { backgroundColor: colours.accent_1 },
+                    ]}
+                  >
+                    <Text style={styles.exploreAreaText}>Explore nearby</Text>
+                  </Pressable>
+                </View>
               </View>
-            </View>
-          )}
+            )}
           {coords && !selectedStation && (
             <View style={styles.addLocationContainer}>
               <Pressable
@@ -445,6 +516,7 @@ export default function MapPage() {
                       pathname: "/auth",
                       params: { redirectTo: "/map" },
                     });
+                    return;
                   }
                   setModalVisible(true);
                 }}
@@ -461,6 +533,47 @@ export default function MapPage() {
         setModalVisible={setModalVisible}
         coords={pickerCenter ?? currCoords}
         onRequestPickLocation={handleStartPicking}
+      />
+
+      {/* Grouped spots bottom sheet for overlapping coordinates */}
+      <ModalComponent
+        visible={selectedGroup !== null}
+        onClose={() => setSelectedGroup(null)}
+        maxHeight="70%"
+      >
+        <Text style={[styles.groupSheetTitle, { color: colours.text_primary }]}>
+          {selectedGroup?.length ?? 0} spots at this location
+        </Text>
+        {selectedGroup?.[0]?.address ? (
+          <Text
+            style={[
+              styles.groupSheetSubtitle,
+              { color: colours.text_secondary },
+            ]}
+            numberOfLines={2}
+          >
+            {selectedGroup[0].address}
+          </Text>
+        ) : null}
+        <ScrollView
+          style={styles.groupSheetScroll}
+          contentContainerStyle={styles.groupSheetList}
+          showsVerticalScrollIndicator={false}
+        >
+          {(selectedGroup ?? []).map((spot) => (
+            <SearchResultCard
+              key={spot.id}
+              place={spot}
+              onPress={() => handleOpenPlace(spot)}
+            />
+          ))}
+        </ScrollView>
+      </ModalComponent>
+
+      <PlaceDetailModal
+        modalVisible={placeModalVisible}
+        setModalVisible={setPlaceModalVisible}
+        place={selectedPlace}
       />
 
       {/* Picking-mode UI */}
@@ -531,22 +644,35 @@ export default function MapPage() {
           />
           {!isLoading &&
             zoomLevel >= 14 &&
-            nearbyLocations.map((location) => (
-              <Mapbox.PointAnnotation
-                id={location.id}
-                key={location.id}
-                coordinate={[location.longitude, location.latitude]}
-              >
-                <View collapsable={false}>
-                  <Chip
-                    name={location.title}
-                    dist={location.distance}
-                    img={location.imageUrl}
-                    type="detailed"
-                  />
-                </View>
-              </Mapbox.PointAnnotation>
-            ))}
+            groupedLocations.map((group) => {
+              const first = group.spots[0];
+              const isMulti = group.spots.length > 1;
+              return (
+                <Mapbox.PointAnnotation
+                  id={isMulti ? `group-${group.key}` : first.id}
+                  key={isMulti ? `group-${group.key}` : first.id}
+                  coordinate={[group.longitude, group.latitude]}
+                  onSelected={() => {
+                    if (isMulti) {
+                      setSelectedStation(null);
+                      setSelectedGroup(group.spots);
+                    } else {
+                      handleOpenPlace(first);
+                    }
+                  }}
+                >
+                  <View collapsable={false}>
+                    <Chip
+                      name={first.title}
+                      dist={first.distance}
+                      img={first.imageUrl}
+                      type="detailed"
+                      count={isMulti ? group.spots.length : undefined}
+                    />
+                  </View>
+                </Mapbox.PointAnnotation>
+              );
+            })}
           {showTransit && activeRegionInJabodetabek && !isPickingLocation && (
             <Mapbox.ShapeSource
               id="transit-stations-source"
@@ -950,5 +1076,23 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 999,
     borderWidth: 4,
+  },
+  groupSheetTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    marginTop: 4,
+  },
+  groupSheetSubtitle: {
+    fontSize: 13,
+    fontWeight: "500",
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  groupSheetScroll: {
+    flexShrink: 1,
+  },
+  groupSheetList: {
+    gap: 10,
+    paddingBottom: 16,
   },
 });

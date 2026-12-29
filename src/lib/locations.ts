@@ -1,4 +1,4 @@
-import { PlaceData } from "@/types/types";
+import { NearbyLocations, PlaceData } from "@/types/types";
 import { supabase } from "./supabase";
 import { getNearestTransitStation } from "./transit";
 
@@ -43,6 +43,61 @@ export async function getNearbyLocations(
   radius_m: number,
 ) {
   return supabase.rpc("locations_nearby", { lat, lng, radius_m });
+}
+
+function normalizeLocationName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, "")
+    .replace(/\s+/g, " ");
+}
+
+export async function findDuplicateLocations(
+  name: string,
+  lat: number,
+  lng: number,
+  radiusM: number = 100,
+): Promise<{ matches: NearbyLocations[]; error: any }> {
+  const normalizedTarget = normalizeLocationName(name);
+  if (!lat || !lng) {
+    return { matches: [], error: null };
+  }
+
+  const targetCoordKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+
+  try {
+    const { data, error } = await getNearbyLocations(lat, lng, radiusM);
+    if (error) return { matches: [], error };
+
+    const matches = ((data ?? []) as NearbyLocations[]).filter((loc) => {
+      // Exact same location (regardless of name)
+      const locCoordKey = `${Number(loc.latitude).toFixed(5)},${Number(loc.longitude).toFixed(5)}`;
+      if (locCoordKey === targetCoordKey) return true;
+      if (loc.distance_m != null && loc.distance_m <= 5) return true;
+
+      // Similar or identical name within radiusM
+      const normalizedExisting = normalizeLocationName(loc.name ?? "");
+      if (!normalizedTarget || !normalizedExisting) return false;
+
+      if (normalizedExisting === normalizedTarget) return true;
+
+      if (
+        normalizedTarget.length >= 4 &&
+        normalizedExisting.length >= 4 &&
+        (normalizedExisting.includes(normalizedTarget) ||
+          normalizedTarget.includes(normalizedExisting))
+      ) {
+        return true;
+      }
+
+      return false;
+    });
+
+    return { matches, error: null };
+  } catch (err) {
+    return { matches: [], error: err };
+  }
 }
 
 export async function submitLocation(
@@ -142,6 +197,55 @@ export function parseCoordinates(
   }
 
   return null;
+}
+
+export type LocationSortOption =
+  | "nearest"
+  | "highest_rated"
+  | "name_asc"
+  | "nearest_transit";
+
+export function parseDistanceKm(distance?: string): number {
+  if (!distance || distance === "N/A" || distance === "err") return Infinity;
+  const match = distance.match(/([\d.]+)\s*(km|m)?/i);
+  if (!match) return Infinity;
+  const value = parseFloat(match[1]);
+  if (isNaN(value)) return Infinity;
+  const unit = match[2]?.toLowerCase();
+  return unit === "m" ? value / 1000 : value;
+}
+
+export function sortLocations(
+  locations: PlaceData[],
+  sortBy: LocationSortOption,
+): PlaceData[] {
+  const list = [...locations];
+
+  switch (sortBy) {
+    case "nearest":
+      return list.sort((a, b) => {
+        const diff = parseDistanceKm(a.distance) - parseDistanceKm(b.distance);
+        return diff !== 0 ? diff : a.title.localeCompare(b.title);
+      });
+    case "highest_rated":
+      return list.sort((a, b) => {
+        const ratingA = a.rating > -1 ? a.rating : -Infinity;
+        const ratingB = b.rating > -1 ? b.rating : -Infinity;
+        if (ratingB !== ratingA) return ratingB - ratingA;
+        return parseDistanceKm(a.distance) - parseDistanceKm(b.distance);
+      });
+    case "name_asc":
+      return list.sort((a, b) => a.title.localeCompare(b.title));
+    case "nearest_transit":
+      return list.sort((a, b) => {
+        const distA = a.nearestTransit?.distance_m ?? Infinity;
+        const distB = b.nearestTransit?.distance_m ?? Infinity;
+        if (distA !== distB) return distA - distB;
+        return parseDistanceKm(a.distance) - parseDistanceKm(b.distance);
+      });
+    default:
+      return list;
+  }
 }
 
 export function calculateDistanceKm(
