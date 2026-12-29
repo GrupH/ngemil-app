@@ -6,8 +6,8 @@ import NoResults from "@/components/NoResults";
 import PlaceDetailModal from "@/components/PlaceDetailModal";
 import ProfileButton from "@/components/ProfileButton";
 import SearchBar from "@/components/SearchBar";
-import SortBar from "@/components/SortBar";
 import HomeSkeleton from "@/components/Skeleton/HomeSkeleton";
+import SortBar from "@/components/SortBar";
 import SpotOfTheDayCard from "@/components/SpotOfTheDayCard";
 import { useLocationContext } from "@/context/LocationContext";
 import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
@@ -24,11 +24,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -80,6 +80,8 @@ const App = () => {
 
   const onRefresh = async () => {
     setRefreshing(true);
+
+    retryLocation();
 
     const latKey = coords ? Math.round(coords.latitude * 200) / 200 : null;
     const lngKey = coords ? Math.round(coords.longitude * 200) / 200 : null;
