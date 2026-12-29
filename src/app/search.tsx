@@ -9,7 +9,9 @@ import { useNearbyLocationContext } from "@/context/NearbyLocationContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
   getLocationById,
+  isWithinSearchRadius,
   LocationSortOption,
+  MAX_SEARCH_DISTANCE_KM,
   parseLocationSearchResult,
   searchLocations,
   sortLocations,
@@ -59,6 +61,7 @@ export default function SearchPage() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [searchResults, setSearchResults] = useState<PlaceData[]>([]);
+  const [filteredOutFarCount, setFilteredOutFarCount] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
@@ -151,6 +154,7 @@ export default function SearchPage() {
 
     if (!debouncedQuery) {
       setSearchResults([]);
+      setFilteredOutFarCount(0);
       setSearchError(null);
       setIsSearching(false);
       return;
@@ -164,18 +168,30 @@ export default function SearchPage() {
         if (error) {
           console.error("Global search error:", error);
           setSearchResults([]);
+          setFilteredOutFarCount(0);
           setSearchError("Could not load search results. Please try again.");
         } else {
           const parsed = (data ?? []).map((loc) =>
             parseLocationSearchResult(loc, coords, nearbyLocations),
           );
-          setSearchResults(parsed);
+          const nearbyOnly = parsed.filter((place) =>
+            coords
+              ? isWithinSearchRadius(
+                  coords,
+                  { latitude: place.latitude, longitude: place.longitude },
+                  MAX_SEARCH_DISTANCE_KM,
+                )
+              : isInsideJabodetabek(place.latitude, place.longitude),
+          );
+          setFilteredOutFarCount(parsed.length - nearbyOnly.length);
+          setSearchResults(nearbyOnly);
         }
       })
       .catch((err) => {
         if (!active) return;
         console.error("Search failed:", err);
         setSearchResults([]);
+        setFilteredOutFarCount(0);
         setSearchError("Could not load search results. Please try again.");
       })
       .finally(() => {
@@ -507,7 +523,9 @@ export default function SearchPage() {
                   subtitle={
                     activeTransitType
                       ? "Try removing the transit filter or exploring another area on the map."
-                      : "Try searching with a different snack, spot, or explore tags below."
+                      : filteredOutFarCount > 0
+                        ? `Matching spots were outside your ${MAX_SEARCH_DISTANCE_KM} km search range.`
+                        : `Showing spots within ${MAX_SEARCH_DISTANCE_KM} km of your location. Try another snack, spot, or tag.`
                   }
                 />
 
