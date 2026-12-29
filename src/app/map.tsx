@@ -2,7 +2,7 @@ import AddLocationModal from "@/components/AddLocationModal";
 import BackButton from "@/components/BackButton";
 import Chip from "@/components/Map/Chip";
 import LocationSelector, {
-    LocationResult,
+  LocationResult,
 } from "@/components/Map/LocationSelector";
 import ModalComponent from "@/components/ModalComponent";
 import PlaceDetailModal from "@/components/PlaceDetailModal";
@@ -13,29 +13,29 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/hooks/auth";
 import { calculateDistanceKm, getLocationById } from "@/lib/locations";
 import {
-    estimateWalkMinutes,
-    formatDistanceM,
-    getTransitStationsGeoJSON,
-    isInsideJabodetabek,
-    TRANSIT_META,
-    TRANSIT_TYPES,
+  estimateWalkMinutes,
+  formatDistanceM,
+  getTransitStationsGeoJSON,
+  isInsideJabodetabek,
+  TRANSIT_META,
+  TRANSIT_TYPES,
 } from "@/lib/transit";
 import {
-    CoordsType,
-    PlaceData,
-    TransitStation,
-    TransitType,
+  CoordsType,
+  PlaceData,
+  TransitStation,
+  TransitType,
 } from "@/types/types";
 import Mapbox from "@rnmapbox/maps";
 import { useRouter } from "expo-router";
 import {
-    Bus,
-    Footprints,
-    LocateFixed,
-    MapPin,
-    Plus,
-    TrainFront,
-    X,
+  Bus,
+  Footprints,
+  LocateFixed,
+  MapPin,
+  Plus,
+  TrainFront,
+  X,
 } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -324,7 +324,7 @@ export default function MapPage() {
                     { color: showTransit ? "#FFFFFF" : colours.text_primary },
                   ]}
                 >
-                  Transit
+                  Transport
                 </Text>
               </Pressable>
 
@@ -390,117 +390,119 @@ export default function MapPage() {
               </Pressable>
             </View>
           )}
-          {!isPickingLocation && activeRegionInJabodetabek && selectedStation && (
-            <View
-              style={[
-                styles.stationCard,
-                {
-                  backgroundColor: colours.card_bg,
-                  borderColor: colours.border_1,
-                },
-              ]}
-            >
-              <View style={styles.stationCardHeader}>
-                <View
-                  style={[
-                    styles.stationTypeBadge,
-                    {
-                      backgroundColor: colours.isDark
-                        ? TRANSIT_META[selectedStation.type].bgDark
-                        : TRANSIT_META[selectedStation.type].bgLight,
-                    },
-                  ]}
-                >
-                  {selectedStation.type === "TJ" ? (
-                    <Bus
-                      color={TRANSIT_META[selectedStation.type].color}
-                      size={13}
-                      strokeWidth={2.4}
-                    />
-                  ) : (
-                    <TrainFront
-                      color={TRANSIT_META[selectedStation.type].color}
-                      size={13}
-                      strokeWidth={2.4}
-                    />
-                  )}
-                  <Text
+          {!isPickingLocation &&
+            activeRegionInJabodetabek &&
+            selectedStation && (
+              <View
+                style={[
+                  styles.stationCard,
+                  {
+                    backgroundColor: colours.card_bg,
+                    borderColor: colours.border_1,
+                  },
+                ]}
+              >
+                <View style={styles.stationCardHeader}>
+                  <View
                     style={[
-                      styles.stationTypeText,
-                      { color: TRANSIT_META[selectedStation.type].color },
+                      styles.stationTypeBadge,
+                      {
+                        backgroundColor: colours.isDark
+                          ? TRANSIT_META[selectedStation.type].bgDark
+                          : TRANSIT_META[selectedStation.type].bgLight,
+                      },
                     ]}
                   >
-                    {TRANSIT_META[selectedStation.type].label}
-                  </Text>
-                </View>
-
-                <Pressable
-                  onPress={() => setSelectedStation(null)}
-                  hitSlop={8}
-                >
-                  <X color={colours.text_secondary} size={18} />
-                </Pressable>
-              </View>
-
-              <Text
-                style={[
-                  styles.stationCardTitle,
-                  { color: colours.text_primary },
-                ]}
-              >
-                {selectedStation.name}
-              </Text>
-              <Text
-                style={[
-                  styles.stationCardSubtitle,
-                  { color: colours.text_secondary },
-                ]}
-              >
-                {selectedStation.line}
-              </Text>
-
-              <View style={styles.stationCardFooter}>
-                {selectedStationDistanceM !== null && (
-                  <View style={styles.stationDistRow}>
-                    <Footprints color={colours.text_secondary} size={13} />
+                    {selectedStation.type === "TJ" ? (
+                      <Bus
+                        color={TRANSIT_META[selectedStation.type].color}
+                        size={13}
+                        strokeWidth={2.4}
+                      />
+                    ) : (
+                      <TrainFront
+                        color={TRANSIT_META[selectedStation.type].color}
+                        size={13}
+                        strokeWidth={2.4}
+                      />
+                    )}
                     <Text
                       style={[
-                        styles.stationDistText,
-                        { color: colours.text_primary },
+                        styles.stationTypeText,
+                        { color: TRANSIT_META[selectedStation.type].color },
                       ]}
                     >
-                      {formatDistanceM(selectedStationDistanceM)} ·{" "}
-                      {estimateWalkMinutes(selectedStationDistanceM)} min walk
+                      {TRANSIT_META[selectedStation.type].label}
                     </Text>
                   </View>
-                )}
 
-                <Pressable
-                  onPress={() => {
-                    selectCoords({
-                      latitude: selectedStation.latitude,
-                      longitude: selectedStation.longitude,
-                    });
-                    cameraRef.current?.setCamera({
-                      centerCoordinate: [
-                        selectedStation.longitude,
-                        selectedStation.latitude,
-                      ],
-                      zoomLevel: 15,
-                      animationDuration: 450,
-                    });
-                    setSelectedStation(null);
-                  }}
+                  <Pressable
+                    onPress={() => setSelectedStation(null)}
+                    hitSlop={8}
+                  >
+                    <X color={colours.text_secondary} size={18} />
+                  </Pressable>
+                </View>
+
+                <Text
                   style={[
-                    styles.exploreAreaButton,
-                    { backgroundColor: colours.accent_1 },
+                    styles.stationCardTitle,
+                    { color: colours.text_primary },
                   ]}
                 >
-                  <Text style={styles.exploreAreaText}>Explore nearby</Text>
-                </Pressable>
+                  {selectedStation.name}
+                </Text>
+                <Text
+                  style={[
+                    styles.stationCardSubtitle,
+                    { color: colours.text_secondary },
+                  ]}
+                >
+                  {selectedStation.line}
+                </Text>
+
+                <View style={styles.stationCardFooter}>
+                  {selectedStationDistanceM !== null && (
+                    <View style={styles.stationDistRow}>
+                      <Footprints color={colours.text_secondary} size={13} />
+                      <Text
+                        style={[
+                          styles.stationDistText,
+                          { color: colours.text_primary },
+                        ]}
+                      >
+                        {formatDistanceM(selectedStationDistanceM)} ·{" "}
+                        {estimateWalkMinutes(selectedStationDistanceM)} min walk
+                      </Text>
+                    </View>
+                  )}
+
+                  <Pressable
+                    onPress={() => {
+                      selectCoords({
+                        latitude: selectedStation.latitude,
+                        longitude: selectedStation.longitude,
+                      });
+                      cameraRef.current?.setCamera({
+                        centerCoordinate: [
+                          selectedStation.longitude,
+                          selectedStation.latitude,
+                        ],
+                        zoomLevel: 15,
+                        animationDuration: 450,
+                      });
+                      setSelectedStation(null);
+                    }}
+                    style={[
+                      styles.exploreAreaButton,
+                      { backgroundColor: colours.accent_1 },
+                    ]}
+                  >
+                    <Text style={styles.exploreAreaText}>Explore nearby</Text>
+                  </Pressable>
+                </View>
               </View>
-            </View>
-          )}
+            )}
           {coords && !selectedStation && (
             <View style={styles.addLocationContainer}>
               <Pressable

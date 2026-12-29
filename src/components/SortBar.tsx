@@ -25,7 +25,7 @@ const BASE_OPTIONS: SortChipOption[] = [
 
 const TRANSIT_OPTION: SortChipOption = {
   key: "nearest_transit",
-  label: "Transit",
+  label: "Nearest Transport",
 };
 
 function renderSortIcon(key: LocationSortOption, color: string) {
@@ -45,7 +45,6 @@ export default function SortBar({
   value,
   onChange,
   showTransitSort = false,
-  label = "Sort by",
 }: SortBarProps) {
   const { colours } = useTheme();
   const options = showTransitSort
@@ -59,9 +58,6 @@ export default function SortBar({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        <Text style={[styles.label, { color: colours.text_secondary }]}>
-          {label}
-        </Text>
         {options.map((option) => {
           const isActive = value === option.key;
           const iconColor = isActive ? ACTIVE_TEXT_COLOR : colours.text_primary;
@@ -70,7 +66,6 @@ export default function SortBar({
             <Pressable
               key={option.key}
               accessibilityRole="button"
-              accessibilityLabel={`Sort by ${option.label}`}
               accessibilityState={{ selected: isActive }}
               hitSlop={4}
               onPress={() => onChange(option.key)}

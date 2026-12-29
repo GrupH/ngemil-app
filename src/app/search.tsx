@@ -16,24 +16,22 @@ import {
 } from "@/lib/locations";
 import { getAllTags } from "@/lib/tags";
 import {
-    getNearestTransitStation,
-    isInsideJabodetabek,
-    TRANSIT_META,
-    TRANSIT_TYPES,
+  getNearestTransitStation,
+  isInsideJabodetabek
 } from "@/lib/transit";
 import { PlaceData, TransitType } from "@/types/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { Bus, History, Sparkles, TrainFront, X } from "lucide-react-native";
+import { History, Sparkles, X } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -256,7 +254,13 @@ export default function SearchPage() {
       : sourceList;
 
     return sortLocations(filtered, effectiveSort);
-  }, [hasQuery, searchResults, nearbyLocations, activeTransitType, effectiveSort]);
+  }, [
+    hasQuery,
+    searchResults,
+    nearbyLocations,
+    activeTransitType,
+    effectiveSort,
+  ]);
 
   const toggleTransitFilter = (type: TransitType) => {
     setSelectedTransitType((prev) => {
@@ -311,57 +315,6 @@ export default function SearchPage() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Transit Proximity Quick Filter Row (Jabodetabek only) */}
-        {inJabodetabek && (
-          <View style={styles.transitFilterSection}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.transitFilterScroll}
-            >
-              {TRANSIT_TYPES.map((type) => {
-                const meta = TRANSIT_META[type];
-                const active = activeTransitType === type;
-                const Icon = type === "TJ" ? Bus : TrainFront;
-                return (
-                  <Pressable
-                    key={type}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Filter near ${meta.label}`}
-                    accessibilityState={{ selected: active }}
-                    onPress={() => toggleTransitFilter(type)}
-                    style={[
-                      styles.transitFilterChip,
-                      {
-                        backgroundColor: active
-                          ? meta.color
-                          : colours.isDark
-                            ? meta.bgDark
-                            : meta.bgLight,
-                        borderColor: active ? meta.color : "transparent",
-                      },
-                    ]}
-                  >
-                    <Icon
-                      color={active ? "#FFFFFF" : meta.color}
-                      size={13}
-                      strokeWidth={2.4}
-                    />
-                    <Text
-                      style={[
-                        styles.transitFilterText,
-                        { color: active ? "#FFFFFF" : meta.color },
-                      ]}
-                    >
-                      Near {meta.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        )}
-
         {/* VIEW A: Pre-search (Empty query & no transit filter) */}
         {!showResultsView && (
           <View style={styles.preSearchContainer}>
@@ -512,10 +465,7 @@ export default function SearchPage() {
               </View>
             ) : hasQuery && searchError ? (
               <View style={styles.errorContainer}>
-                <NoResults
-                  title="Search failed"
-                  subtitle={searchError}
-                />
+                <NoResults title="Search failed" subtitle={searchError} />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Retry search"
@@ -569,30 +519,32 @@ export default function SearchPage() {
                     Or try exploring:
                   </Text>
                   <View style={styles.chipsWrap}>
-                    {popularTags.slice(0, 6).map((tag: string, index: number) => (
-                      <Pressable
-                        key={`empty-${tag}-${index}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Search category ${tag}`}
-                        style={[
-                          styles.categoryChip,
-                          {
-                            backgroundColor: colours.secondary_bg,
-                            borderColor: colours.border_1,
-                          },
-                        ]}
-                        onPress={() => handleSelectTerm(tag)}
-                      >
-                        <Text
+                    {popularTags
+                      .slice(0, 6)
+                      .map((tag: string, index: number) => (
+                        <Pressable
+                          key={`empty-${tag}-${index}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Search category ${tag}`}
                           style={[
-                            styles.categoryChipText,
-                            { color: colours.text_primary },
+                            styles.categoryChip,
+                            {
+                              backgroundColor: colours.secondary_bg,
+                              borderColor: colours.border_1,
+                            },
                           ]}
+                          onPress={() => handleSelectTerm(tag)}
                         >
-                          {tag}
-                        </Text>
-                      </Pressable>
-                    ))}
+                          <Text
+                            style={[
+                              styles.categoryChipText,
+                              { color: colours.text_primary },
+                            ]}
+                          >
+                            {tag}
+                          </Text>
+                        </Pressable>
+                      ))}
                   </View>
                 </View>
               </View>
