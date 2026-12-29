@@ -184,14 +184,14 @@ const App = () => {
               <Text style={[styles.sectionTitle, { color: colours.heading }]}>
                 NEARBY
               </Text>
-              {sortedNearbyLocations.length > 0 && (
+              {sortedNearbyLocations.length > 1 && (
                 <SortBar
                   value={effectiveNearbySort}
                   onChange={setNearbySort}
                   showTransitSort={inJabodetabek}
                 />
               )}
-              {sortedNearbyLocations && sortedNearbyLocations.length > 0 ? (
+              {sortedNearbyLocations && sortedNearbyLocations.length > 1 ? (
                 <View style={styles.gridContainer}>
                   {sortedNearbyLocations.map((spot: PlaceData) => (
                     <View key={spot.id} style={styles.gridColumn}>
