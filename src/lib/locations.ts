@@ -60,17 +60,25 @@ export async function findDuplicateLocations(
   radiusM: number = 100,
 ): Promise<{ matches: NearbyLocations[]; error: any }> {
   const normalizedTarget = normalizeLocationName(name);
-  if (!normalizedTarget || !lat || !lng) {
+  if (!lat || !lng) {
     return { matches: [], error: null };
   }
+
+  const targetCoordKey = `${lat.toFixed(5)},${lng.toFixed(5)}`;
 
   try {
     const { data, error } = await getNearbyLocations(lat, lng, radiusM);
     if (error) return { matches: [], error };
 
     const matches = ((data ?? []) as NearbyLocations[]).filter((loc) => {
+      // Exact same location (regardless of name)
+      const locCoordKey = `${Number(loc.latitude).toFixed(5)},${Number(loc.longitude).toFixed(5)}`;
+      if (locCoordKey === targetCoordKey) return true;
+      if (loc.distance_m != null && loc.distance_m <= 5) return true;
+
+      // Similar or identical name within radiusM
       const normalizedExisting = normalizeLocationName(loc.name ?? "");
-      if (!normalizedExisting) return false;
+      if (!normalizedTarget || !normalizedExisting) return false;
 
       if (normalizedExisting === normalizedTarget) return true;
 
